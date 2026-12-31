@@ -5,13 +5,11 @@ import { LiveChat, type ChatMessage } from './LiveChat';
 import { InventoryView, type InventoryItem } from './InventoryView';
 import { ControlPanel } from './ControlPanel';
 import { BotLauncher, type BotLaunchConfig } from './BotLauncher';
-import { MaceSmashAnimation } from '../animations/MaceSmashAnimation';
 import { sounds } from '../../utils/audio';
 import { recordBotUsage, type UserProfile } from '../../utils/storage';
 import {
   Settings,
   Shield,
-  Zap,
   Volume2,
   VolumeX,
   Bot as BotIcon,
@@ -61,7 +59,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
     bot_1: 0,
     bot_2: 0,
   });
-  const [showMaceSmash, setShowMaceSmash] = useState(false);
   const [isMuted, setIsMuted] = useState(sounds.isMuted());
   const [isEditingOwner, setIsEditingOwner] = useState(false);
   const [ownerInput, setOwnerInput] = useState(userProfile.ownerIgn || 'Player');
@@ -255,13 +252,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
       const targetSlot = state.slotId || 'bot_1';
       setSlots((prev) => {
         const prevSlot = prev[targetSlot];
-        const wasOnline = prevSlot.botState.status === 'online';
-        const isNowOnline = state.status === 'online';
-
-        // Trigger celebratory 1.21 Mace Smash entrance when bot connects!
-        if (!wasOnline && isNowOnline) {
-          setShowMaceSmash(true);
-        }
 
         return {
           ...prev,
@@ -748,11 +738,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   return (
     <div className="min-h-[100dvh] w-full max-w-full overflow-x-clip bg-[#0e0f13] text-slate-100 flex flex-col font-sans selection:bg-mc-green selection:text-black">
-      {/* 1.21 Mace Smash Animation */}
-      {showMaceSmash && (
-        <MaceSmashAnimation onComplete={() => setShowMaceSmash(false)} />
-      )}
-
       {/* Mobile Slide-Over Sidebar Drawer (< 768px) */}
       {isSidebarOpen && (
         <div className="fixed inset-0 z-50 md:hidden flex" role="dialog" aria-modal="true" aria-label="Bot menu">
@@ -916,32 +901,18 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={toggleSound}
-                  className={`flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-lg border text-xs font-mono cursor-pointer ${
-                    isMuted
-                      ? 'bg-slate-900 border-slate-700 text-slate-400'
-                      : 'bg-emerald-950/60 border-emerald-700 text-emerald-300'
-                  }`}
-                >
-                  {isMuted ? <VolumeX className="w-4 h-4 shrink-0" /> : <Volume2 className="w-4 h-4 shrink-0" />}
-                  <span>{isMuted ? 'Muted' : 'Sound On'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    sounds.playClick();
-                    setIsSidebarOpen(false);
-                    setShowMaceSmash(true);
-                  }}
-                  className="flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-lg bg-[#1c1e26] border border-mc-diamond/50 text-mc-diamond text-[10px] font-pixel cursor-pointer"
-                >
-                  <Zap className="w-3.5 h-3.5 fill-current shrink-0" />
-                  <span>Mace Hit</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={toggleSound}
+                className={`w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border text-xs font-mono cursor-pointer ${
+                  isMuted
+                    ? 'bg-slate-900 border-slate-700 text-slate-400'
+                    : 'bg-emerald-950/60 border-emerald-700 text-emerald-300'
+                }`}
+              >
+                {isMuted ? <VolumeX className="w-4 h-4 shrink-0" /> : <Volume2 className="w-4 h-4 shrink-0" />}
+                <span>{isMuted ? 'Sound FX: Muted' : 'Sound FX: On'}</span>
+              </button>
             </div>
 
             <div className="mt-auto pt-3 border-t border-mc-border/60 text-[10px] font-mono text-slate-500 leading-relaxed">
@@ -1165,7 +1136,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           </div>
 
-          {/* Right Header Controls: Audio, Mace Trigger, Authorized Controller */}
+          {/* Right Header Controls: Audio, Authorized Controller */}
           <div className="flex items-center gap-2 flex-wrap min-w-0">
             <button
               onClick={toggleSound}
@@ -1177,17 +1148,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
               title={isMuted ? 'Sound FX Muted (Click to enable)' : 'Sound FX Active (Click to mute)'}
             >
               {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </button>
-
-            <button
-              onClick={() => {
-                sounds.playClick();
-                setShowMaceSmash(true);
-              }}
-              className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-pixel bg-[#1c1e26] hover:bg-[#252833] border border-mc-diamond/50 text-mc-diamond rounded shadow-sm transition-all cursor-pointer"
-            >
-              <Zap className="w-3 h-3 fill-current" />
-              <span>1.21 Mace Hit</span>
             </button>
 
             <div className="flex items-center gap-2 text-xs font-mono text-slate-300 bg-[#101115] px-3 py-1.5 border border-mc-border rounded min-w-0 max-w-full">

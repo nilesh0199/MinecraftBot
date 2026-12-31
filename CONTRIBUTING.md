@@ -51,9 +51,8 @@ For frontend development with hot reload, run the server in one terminal and `np
     ├── src/
     │   ├── App.tsx
     │   └── components/
-    │       ├── dashboard/    # Dashboard, HUD, ControlPanel, LiveChat, InventoryView, BotLauncher
-    │       └── animations/   # MaceSmashAnimation
-    ├── public/               # Static assets (incl. mace-smash.gif)
+    │       └── dashboard/    # Dashboard, HUD, ControlPanel, LiveChat, InventoryView, BotLauncher
+    ├── public/               # Static assets
     └── dist/                 # Committed production bundle
 ```
 

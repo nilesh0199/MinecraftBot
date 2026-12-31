@@ -15,7 +15,7 @@ A self-hosted, headless Minecraft Java AFK bot platform with a mobile-first, Min
 - **Zero-Auth Instant Dashboard**: Opens straight into the controller UI with no login setup.
 - **Dual-Bot Slots (`Slot 1` & `Slot 2`)**: Run two independent bots simultaneously, each with its own HUD, vitals, chat log, inventory, and automation toggles.
 - **Mobile-First Organized UI**:
-  - Constant sticky top bar on mobile (`< 768px`) with a **hamburger sidebar drawer** for switching bots, editing the authorized controller IGN, toggling sound FX, and triggering the mace animation.
+  - Constant sticky top bar on mobile (`< 768px`) with a **hamburger sidebar drawer** for switching bots, editing the authorized controller IGN, and toggling sound FX.
   - **4 top section tabs** (`HUD`, `Controls`, `Chat`, `Items`) with scroll-to-top on switch, unread chat counters, and an always-visible **Health & Hunger** strip on every tab.
   - Full desktop layout (`>= 768px`) displays dual bot tabs in the header and all panels simultaneously (Live Chat + Inventory side-by-side at `xl:`).
   - Virtual-keyboard-aware chat sizing and zero horizontal scroll down to `360px` wide.
@@ -34,7 +34,6 @@ A self-hosted, headless Minecraft Java AFK bot platform with a mobile-first, Min
 - **Groq AI Chat Companion (Optional)**: Fast Llama-powered responses in English, Hindi, and Hinglish when players use `!chat <message>` or mention `@<botname>` (requires `GROQ_API_KEY`).
 - **Bed Sleeping & Night-Skip**: `!sleep` walks to the nearest bed (24-block radius); `!nightskip` leaves for 60 seconds so players can sleep through the night, then rejoins automatically.
 - **Browser-Only Bot Rename**: Click **✏️ Change** beside the bot username in the dashboard HUD to switch identities and auto-rejoin in 10 seconds. (In-game `!rename` / `!name` commands are intentionally disabled.)
-- **Real In-Game 1.21 Mace Smash GIF**: On-demand modal displaying a real player-recorded Java Edition 1.21 Elytra Wind Burst mace slam GIF from [Tenor (`authren`)](https://tenor.com/view/rocket-mace-elytra-mace-minecraft-mace-combat-pvp-gif-11812529904962532830), bundled locally at `client/public/mace-smash.gif` with Replay, Close/`Esc`, and auto-close.
 
 ---
 
@@ -200,5 +199,4 @@ CraftBot 24/7 is open source and welcomes contributions from everyone!
 
 ## Credits & License
 - Built with [Mineflayer](https://github.com/PrismarineJS/mineflayer), [React](https://react.dev/), [Tailwind CSS](https://tailwindcss.com/), and [Socket.IO](https://socket.io/).
-- Mace Smash GIF: [`rocket-mace-elytra-mace`](https://tenor.com/view/rocket-mace-elytra-mace-minecraft-mace-combat-pvp-gif-11812529904962532830) by `authren` on Tenor.
 - Licensed under the [**MIT License**](./LICENSE).
