@@ -1665,24 +1665,196 @@ class BotInstance {
         }
         catch (e) { }
     }
+    extractPlainText(value) {
+        if (value == null)
+            return null;
+        if (typeof value === 'string') {
+            const trimmed = value.trim();
+            if (!trimmed)
+                return null;
+            if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+                try {
+                    return this.extractPlainText(JSON.parse(trimmed));
+                }
+                catch { }
+            }
+            return trimmed.replace(/§[0-9a-fk-or]/gi, '').slice(0, 120) || null;
+        }
+        if (Array.isArray(value)) {
+            const joined = value.map((v) => this.extractPlainText(v) || '').join('').trim();
+            return joined.slice(0, 120) || null;
+        }
+        if (typeof value === 'object') {
+            if (value.type === 'string' && typeof value.value === 'string') {
+                return this.extractPlainText(value.value);
+            }
+            if (value.type === 'compound' && value.value) {
+                return this.extractPlainText(value.value);
+            }
+            const parts = [];
+            if (typeof value.text === 'string')
+                parts.push(value.text);
+            else if (value.text) {
+                const t = this.extractPlainText(value.text);
+                if (t)
+                    parts.push(t);
+            }
+            if (Array.isArray(value.extra)) {
+                for (const ex of value.extra) {
+                    const t = this.extractPlainText(ex);
+                    if (t)
+                        parts.push(t);
+                }
+            }
+            else if (value.extra?.type === 'list' && Array.isArray(value.extra?.value?.value)) {
+                for (const ex of value.extra.value.value) {
+                    const t = this.extractPlainText(ex);
+                    if (t)
+                        parts.push(t);
+                }
+            }
+            const out = parts.join('').replace(/§[0-9a-fk-or]/gi, '').trim();
+            return out.slice(0, 120) || null;
+        }
+        return null;
+    }
+    extractEnchantments(item, registry) {
+        const out = [];
+        const resolveName = (raw) => {
+            if (typeof raw === 'string' && raw.trim()) {
+                return raw.replace(/^minecraft:/i, '').trim();
+            }
+            if (typeof raw === 'number' && registry?.enchantments?.[raw]?.name) {
+                return String(registry.enchantments[raw].name).replace(/^minecraft:/i, '');
+            }
+            return null;
+        };
+        const parseRawList = (raw) => {
+            if (!raw)
+                return;
+            if (Array.isArray(raw)) {
+                for (const entry of raw) {
+                    if (!entry || typeof entry !== 'object')
+                        continue;
+                    const name = resolveName(entry.name ?? entry.id);
+                    const lvl = Number(entry.lvl ?? entry.level);
+                    if (name && Number.isFinite(lvl) && lvl > 0) {
+                        out.push({ name, level: lvl });
+                    }
+                }
+            }
+            else if (typeof raw === 'object') {
+                if (Array.isArray(raw.enchantments)) {
+                    parseRawList(raw.enchantments);
+                }
+                else if (raw.levels && typeof raw.levels === 'object') {
+                    for (const [k, v] of Object.entries(raw.levels)) {
+                        const name = resolveName(isNaN(Number(k)) ? k : Number(k));
+                        const lvl = Number(v);
+                        if (name && Number.isFinite(lvl) && lvl > 0) {
+                            out.push({ name, level: lvl });
+                        }
+                    }
+                }
+            }
+        };
+        try {
+            const compMap = item?.componentMap;
+            if (compMap && typeof compMap.get === 'function') {
+                const stored = compMap.get('stored_enchantments')?.data;
+                const active = compMap.get('enchantments')?.data;
+                parseRawList(active);
+                parseRawList(stored);
+            }
+            if (out.length === 0 && item?.enchants) {
+                parseRawList(item.enchants);
+            }
+        }
+        catch { }
+        return out.slice(0, 12);
+    }
+    serializeInventoryItem(item, slot) {
+        const registry = this.bot?.registry;
+        const compMap = item?.componentMap && typeof item.componentMap.get === 'function' ? item.componentMap : null;
+        let maxDurability = typeof item.maxDurability === 'number' && item.maxDurability > 0
+            ? item.maxDurability
+            : undefined;
+        if (compMap?.has('max_damage')) {
+            const overrideMax = Number(compMap.get('max_damage')?.data);
+            if (Number.isFinite(overrideMax) && overrideMax > 0) {
+                maxDurability = overrideMax;
+            }
+        }
+        let durabilityUsed;
+        if (maxDurability !== undefined) {
+            try {
+                const used = Number(item.durabilityUsed);
+                durabilityUsed = Number.isFinite(used) && used >= 0 ? used : 0;
+            }
+            catch {
+                durabilityUsed = 0;
+            }
+        }
+        const unbreakable = Boolean(compMap?.has('unbreakable') ||
+            item?.nbt?.value?.Unbreakable?.value === 1);
+        let customName;
+        try {
+            const parsed = this.extractPlainText(item.customName);
+            if (parsed && parsed.toLowerCase() !== String(item.displayName || '').toLowerCase()) {
+                customName = parsed;
+            }
+        }
+        catch { }
+        let lore;
+        try {
+            const rawLore = item.customLore;
+            if (Array.isArray(rawLore) && rawLore.length > 0) {
+                const lines = rawLore
+                    .map((line) => this.extractPlainText(line))
+                    .filter((l) => Boolean(l))
+                    .slice(0, 4);
+                if (lines.length > 0)
+                    lore = lines;
+            }
+        }
+        catch { }
+        let repairCost;
+        try {
+            const rc = Number(item.repairCost);
+            if (Number.isFinite(rc) && rc > 0)
+                repairCost = rc;
+        }
+        catch { }
+        const enchants = this.extractEnchantments(item, registry);
+        const foodInfo = registry?.foodsByName?.[item.name];
+        const foodPoints = (foodInfo && typeof foodInfo.foodPoints === 'number') ? foodInfo.foodPoints : undefined;
+        const saturation = (foodInfo && typeof foodInfo.saturation === 'number')
+            ? Math.round(foodInfo.saturation * 10) / 10
+            : undefined;
+        return {
+            slot,
+            name: item.name,
+            displayName: item.displayName,
+            customName,
+            count: item.count,
+            maxStackSize: typeof item.stackSize === 'number' && item.stackSize > 0 ? item.stackSize : undefined,
+            type: item.type,
+            maxDurability,
+            durabilityUsed,
+            unbreakable: unbreakable || undefined,
+            enchants: enchants.length > 0 ? enchants : undefined,
+            lore,
+            repairCost,
+            foodPoints,
+            saturation,
+        };
+    }
     getInventory() {
         if (!this.bot || !this.bot.inventory)
             return [];
         try {
             return this.bot.inventory.slots
-                .map((item, slot) => {
-                if (!item)
-                    return null;
-                return {
-                    slot,
-                    name: item.name,
-                    displayName: item.displayName,
-                    count: item.count,
-                    type: item.type,
-                    maxDurability: item.maxDurability,
-                    durabilityUsed: item.durabilityUsed,
-                };
-            })
+                .map((item, slot) => (item ? this.serializeInventoryItem(item, slot) : null))
                 .filter(Boolean);
         }
         catch (err) {

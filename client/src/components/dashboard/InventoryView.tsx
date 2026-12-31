@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Package, Trash2, ArrowUpRight, Shield, Hand, Utensils, Zap, MessageSquare, ArrowRightLeft, X } from 'lucide-react';
 import { MinecraftTooltip } from './MinecraftTooltip';
-import { getItemMeta } from '../../utils/minecraftItems';
+import { getItemMeta, getDurabilityColor, formatEnchantment, getSlotLabel } from '../../utils/minecraftItems';
 import { sounds } from '../../utils/audio';
 import type { BotState } from './HUD';
 
@@ -9,10 +9,17 @@ export interface InventoryItem {
   slot: number;
   name: string;
   displayName: string;
+  customName?: string;
   count: number;
   maxStackSize?: number;
   durabilityUsed?: number;
   maxDurability?: number;
+  unbreakable?: boolean;
+  enchants?: Array<{ name: string; level: number }>;
+  lore?: string[];
+  repairCost?: number;
+  foodPoints?: number;
+  saturation?: number;
   type: number;
 }
 
@@ -77,15 +84,19 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   onShareItem,
   botState,
 }) => {
-  const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
+  const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [hoveredSlot, setHoveredSlot] = useState<number | null>(null);
   const [activeHotbarIndex, setActiveHotbarIndex] = useState<number>(0); // 0 to 8 (slots 36 to 44)
+  const drawerRef = useRef<HTMLDivElement>(null);
 
   // Map items by slot index
   const itemMap = new Map<number, InventoryItem>();
   items.forEach((item) => {
     itemMap.set(item.slot, item);
   });
+
+  // Always derive live item data so count, durability/health, and enchants update in real time
+  const selectedItem = selectedSlot !== null ? (itemMap.get(selectedSlot) ?? null) : null;
 
   // Support hotkeys 1-9 to select active hotbar slot
   useEffect(() => {
@@ -113,7 +124,13 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     sounds.playClick();
     const item = itemMap.get(slotNumber);
     if (item) {
-      setSelectedItem(item);
+      setSelectedSlot(slotNumber);
+      // Smoothly bring the details drawer into view on mobile screens
+      setTimeout(() => {
+        drawerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 60);
+    } else {
+      setSelectedSlot(null);
     }
 
     // If clicking a hotbar slot, also set as active hotbar index
@@ -123,12 +140,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     }
   };
 
-  const renderSlot = (slotNumber: number, isHotbar: boolean = false) => {
+  const renderSlot = (slotNumber: number, isHotbar: boolean = false, colIndex: number = 0) => {
     const item = itemMap.get(slotNumber);
-    const isSelected = selectedItem?.slot === slotNumber;
+    const isSelected = selectedSlot === slotNumber && Boolean(item);
     const isHovered = hoveredSlot === slotNumber;
     const isCurrentActiveHotbar = isHotbar && (slotNumber - 36 === activeHotbarIndex);
     const meta = item ? getItemMeta(item.name) : null;
+    const slotDurabilityPercent =
+      item && item.maxDurability && item.maxDurability > 0 && item.durabilityUsed !== undefined && item.durabilityUsed > 0
+        ? Math.max(0, Math.round(((item.maxDurability - item.durabilityUsed) / item.maxDurability) * 100))
+        : null;
 
     return (
       <div
@@ -136,11 +157,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         onClick={() => handleSlotClick(slotNumber)}
         onMouseEnter={() => setHoveredSlot(slotNumber)}
         onMouseLeave={() => setHoveredSlot(null)}
-        className={`relative mc-slot group cursor-pointer transition-all ${
+        className={`relative mc-slot group cursor-pointer transition-all hover:z-30 ${
           isCurrentActiveHotbar
             ? 'ring-2 ring-white border-white bg-[#282a36] scale-105 z-10'
             : isSelected
-            ? 'ring-2 ring-mc-green border-mc-green bg-[#1f232e]'
+            ? 'ring-2 ring-mc-green border-mc-green bg-[#1f232e] z-20'
             : 'hover:border-mc-emerald hover:bg-[#1a1b22]'
         }`}
       >
@@ -165,20 +186,21 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               </span>
             )}
 
-            {/* Durability Bar (if damaged) */}
-            {item.maxDurability && item.durabilityUsed !== undefined && item.durabilityUsed > 0 && (
+            {/* Durability / Health Bar (color-coded if damaged) */}
+            {slotDurabilityPercent !== null && (
               <div className="absolute bottom-0 left-1 right-1 h-0.5 bg-black/80 rounded overflow-hidden">
                 <div
-                  className="h-full bg-mc-green"
+                  className="h-full"
                   style={{
-                    width: `${Math.max(0, 100 - (item.durabilityUsed / item.maxDurability) * 100)}%`,
+                    width: `${slotDurabilityPercent}%`,
+                    backgroundColor: getDurabilityColor(slotDurabilityPercent),
                   }}
                 />
               </div>
             )}
 
-            {/* Minecraft Tooltip on Hover */}
-            {isHovered && <MinecraftTooltip item={item} />}
+            {/* Minecraft Tooltip on Desktop Hover */}
+            {isHovered && <MinecraftTooltip item={item} colIndex={colIndex} />}
           </div>
         ) : null}
       </div>
@@ -265,7 +287,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             <span>Main Inventory (3x9)</span>
           </div>
           <div className="grid grid-cols-9 gap-1 sm:gap-1.5 p-1.5 sm:p-2 bg-[#101115] border border-mc-border rounded shadow-inner w-full">
-            {Array.from({ length: 27 }, (_, i) => renderSlot(9 + i))}
+            {Array.from({ length: 27 }, (_, i) => renderSlot(9 + i, false, i % 9))}
           </div>
         </div>
 
@@ -273,10 +295,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         <div className="w-full max-w-[492px] min-w-0">
           <div className="text-[10px] font-mono uppercase text-mc-green mb-1.5 text-center flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
             <span>Hotbar (Keys 1 - 9)</span>
-            <span className="text-[9px] text-slate-500 font-normal lowercase">(tap to equip)</span>
+            <span className="text-[9px] text-slate-500 font-normal lowercase">(tap for details &amp; equip)</span>
           </div>
           <div className="grid grid-cols-9 gap-1 sm:gap-1.5 p-1.5 sm:p-2 bg-[#121319] border-2 border-mc-border-light rounded shadow-inner w-full">
-            {Array.from({ length: 9 }, (_, i) => renderSlot(36 + i, true))}
+            {Array.from({ length: 9 }, (_, i) => renderSlot(36 + i, true, i))}
           </div>
         </div>
       </div>
@@ -287,17 +309,24 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         const food = isFoodItem(selectedItem.name);
         const armor = getArmorDestination(selectedItem.name);
         const usable = isUsableItem(selectedItem.name);
-        const isHotbar = selectedItem.slot >= 36 && selectedItem.slot <= 44;
         const remainingDurability = selectedItem.maxDurability 
           ? Math.max(0, selectedItem.maxDurability - (selectedItem.durabilityUsed || 0))
           : null;
         const durabilityPercent = selectedItem.maxDurability && remainingDurability !== null
           ? Math.round((remainingDurability / selectedItem.maxDurability) * 100)
           : null;
+        const durabilityColor = durabilityPercent !== null ? getDurabilityColor(durabilityPercent) : '#10b981';
+        const displayTitle = selectedItem.customName || selectedItem.displayName;
+        const hasFoodStats = typeof selectedItem.foodPoints === 'number' && selectedItem.foodPoints > 0;
+        const hasEnchants = Boolean(selectedItem.enchants && selectedItem.enchants.length > 0);
+        const hasLore = Boolean(selectedItem.lore && selectedItem.lore.length > 0);
 
         return (
-          <div className="mt-4 p-3 sm:p-4 bg-[#111217] border-2 border-mc-border-light rounded-lg shadow-2xl animate-in fade-in duration-150 min-w-0">
-            {/* Header: Item Identity & Durability */}
+          <div
+            ref={drawerRef}
+            className="mt-4 p-3 sm:p-4 bg-[#111217] border-2 border-mc-border-light rounded-lg shadow-2xl animate-in fade-in duration-150 min-w-0"
+          >
+            {/* Header: Item Identity, Health / Durability, Enchants, Food & Lore */}
             <div className="flex items-start justify-between gap-2.5 sm:gap-3 pb-3 border-b border-mc-border/60 min-w-0">
               <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                 <div 
@@ -309,10 +338,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
                     <span 
-                      className="text-xs sm:text-sm font-pixel font-bold drop-shadow-sm break-words"
+                      className={`text-xs sm:text-sm font-pixel font-bold drop-shadow-sm break-words ${selectedItem.customName ? 'italic' : ''}`}
                       style={{ color: meta.rarityColor }}
                     >
-                      {selectedItem.displayName}
+                      {displayTitle}
                     </span>
                     <span 
                       className="text-[9px] font-mono px-1.5 py-0.5 rounded uppercase font-semibold border"
@@ -327,35 +356,98 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     <span className="text-[9px] font-mono px-1.5 py-0.5 rounded uppercase bg-slate-800 text-slate-300 border border-slate-700">
                       {meta.category}
                     </span>
+                    {selectedItem.unbreakable && (
+                      <span className="text-[9px] font-mono px-1.5 py-0.5 rounded uppercase bg-cyan-950/70 text-cyan-300 border border-cyan-600/60 font-semibold">
+                        Unbreakable
+                      </span>
+                    )}
                   </div>
 
+                  {selectedItem.customName && (
+                    <div className="text-[10px] font-mono text-slate-400 mt-0.5">
+                      Base Item: <span className="text-slate-300">{selectedItem.displayName}</span>
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1 text-[11px] font-mono text-slate-400">
-                    <span>Count: <strong className="text-white">{selectedItem.count}</strong></span>
+                    <span>
+                      Count: <strong className="text-white">{selectedItem.count}</strong>
+                      {selectedItem.maxStackSize && selectedItem.maxStackSize > 1 && (
+                        <span className="text-slate-500"> / {selectedItem.maxStackSize}</span>
+                      )}
+                    </span>
                     <span className="hidden sm:inline">•</span>
                     <span>
-                      Slot: <strong className="text-slate-200">
-                        {isHotbar ? `Hotbar ${selectedItem.slot - 35}` : `#${selectedItem.slot}`}
-                      </strong>
+                      Slot: <strong className="text-slate-200">{getSlotLabel(selectedItem.slot)}</strong>
                     </span>
                     <span className="hidden sm:inline">•</span>
                     <span className="text-slate-500 break-all">{selectedItem.name}</span>
                   </div>
 
-                  {/* Durability Bar if applicable */}
-                  {durabilityPercent !== null && remainingDurability !== null && (
-                    <div className="mt-2 flex items-center gap-2 max-w-xs">
-                      <div className="flex-1 h-1.5 bg-black/70 rounded-full overflow-hidden border border-slate-700/60">
+                  {/* Item Health / Durability Bar if applicable */}
+                  {!selectedItem.unbreakable && durabilityPercent !== null && remainingDurability !== null && (
+                    <div className="mt-2 max-w-sm">
+                      <div className="flex items-center justify-between text-[10px] font-mono mb-0.5">
+                        <span className="text-slate-400 uppercase tracking-wide">Health / Durability</span>
+                        <span className="font-bold whitespace-nowrap" style={{ color: durabilityColor }}>
+                          {remainingDurability} / {selectedItem.maxDurability} ({durabilityPercent}%)
+                        </span>
+                      </div>
+                      <div className="w-full h-2 bg-black/70 rounded-full overflow-hidden border border-slate-700/60">
                         <div 
                           className="h-full transition-all duration-300"
                           style={{ 
                             width: `${durabilityPercent}%`,
-                            backgroundColor: durabilityPercent > 50 ? '#10b981' : durabilityPercent > 20 ? '#f59e0b' : '#ef4444'
+                            backgroundColor: durabilityColor,
                           }}
                         />
                       </div>
-                      <span className="text-[10px] font-mono text-slate-400 whitespace-nowrap">
-                        {remainingDurability} / {selectedItem.maxDurability} ({durabilityPercent}%)
+                    </div>
+                  )}
+
+                  {/* Food Stats if applicable */}
+                  {hasFoodStats && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                      <span className="px-2 py-0.5 rounded bg-amber-950/60 border border-amber-700/60 text-amber-300">
+                        🍗 Hunger: +{selectedItem.foodPoints}
                       </span>
+                      {typeof selectedItem.saturation === 'number' && selectedItem.saturation > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-orange-950/50 border border-orange-700/50 text-orange-200">
+                          Saturation: +{selectedItem.saturation}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Enchantments if applicable */}
+                  {hasEnchants && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      {selectedItem.enchants!.map((ench, idx) => (
+                        <span
+                          key={`${ench.name}-${idx}`}
+                          className="text-[10px] font-mono px-2 py-0.5 rounded bg-purple-950/60 border border-purple-500/50 text-purple-200"
+                        >
+                          ✨ {formatEnchantment(ench.name, ench.level)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Anvil Repair Cost if applicable */}
+                  {typeof selectedItem.repairCost === 'number' && selectedItem.repairCost > 0 && (
+                    <div className="mt-1.5 text-[10px] font-mono text-amber-400">
+                      Anvil Repair Cost: {selectedItem.repairCost} lvl
+                    </div>
+                  )}
+
+                  {/* Custom Lore if applicable */}
+                  {hasLore && (
+                    <div className="mt-1.5 space-y-0.5">
+                      {selectedItem.lore!.map((line, idx) => (
+                        <div key={idx} className="text-[10px] font-mono italic text-purple-300 break-words">
+                          {line}
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -365,9 +457,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               <button
                 onClick={() => {
                   sounds.playClick();
-                  setSelectedItem(null);
+                  setSelectedSlot(null);
                 }}
-                className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition-colors cursor-pointer"
+                className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition-colors cursor-pointer shrink-0"
                 title="Close Drawer"
               >
                 <X className="w-5 h-5" />
@@ -386,7 +478,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     onClick={() => {
                       sounds.playPop();
                       onTossItem(selectedItem.slot, 1);
-                      if (selectedItem.count <= 1) setSelectedItem(null);
+                      if (selectedItem.count <= 1) setSelectedSlot(null);
                     }}
                     className={`px-2.5 py-2 sm:py-1.5 text-xs font-mono bg-[#222430] hover:bg-red-950/40 hover:border-red-700 border border-mc-border rounded text-slate-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors ${
                       selectedItem.count <= 1 ? 'col-span-2' : ''
@@ -414,7 +506,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     onClick={() => {
                       sounds.playPop();
                       onTossItem(selectedItem.slot, selectedItem.count);
-                      setSelectedItem(null);
+                      setSelectedSlot(null);
                     }}
                     className="px-2.5 py-1.5 text-xs font-mono bg-[#2a1a1e] hover:bg-red-900/60 border border-red-900/60 hover:border-red-500 rounded text-red-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors col-span-2"
                   >
@@ -457,7 +549,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       onClick={() => {
                         sounds.playClick();
                         onEquipItem(selectedItem.slot, armor.destination);
-                        setSelectedItem(null);
+                        setSelectedSlot(null);
                       }}
                       className="px-2.5 py-1.5 text-xs font-mono bg-[#162938] hover:bg-cyan-900/60 border border-cyan-800 hover:border-cyan-400 rounded text-cyan-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors col-span-2 font-semibold"
                     >
@@ -532,7 +624,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         if (!isCurrent) {
                           sounds.playClick();
                           onMoveItem?.(selectedItem.slot, targetSlot);
-                          setSelectedItem(null);
+                          setSelectedSlot(null);
                         }
                       }}
                       disabled={isCurrent}
