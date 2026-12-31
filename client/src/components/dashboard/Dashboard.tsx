@@ -45,7 +45,6 @@ interface SlotData {
 interface DashboardProps {
   userProfile: UserProfile;
   onUpdateOwnerIgn?: (newIgn: string) => void;
-  onTriggerMace?: () => void;
 }
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || window.location.origin;
@@ -53,7 +52,6 @@ const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || window.location.origin;
 export const Dashboard: React.FC<DashboardProps> = ({
   userProfile,
   onUpdateOwnerIgn,
-  onTriggerMace,
 }) => {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [activeSlot, setActiveSlot] = useState<SlotId>('bot_1');
@@ -937,7 +935,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     sounds.playClick();
                     setIsSidebarOpen(false);
                     setShowMaceSmash(true);
-                    onTriggerMace?.();
                   }}
                   className="flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-lg bg-[#1c1e26] border border-mc-diamond/50 text-mc-diamond text-[10px] font-pixel cursor-pointer"
                 >
@@ -1186,7 +1183,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
               onClick={() => {
                 sounds.playClick();
                 setShowMaceSmash(true);
-                onTriggerMace?.();
               }}
               className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-pixel bg-[#1c1e26] hover:bg-[#252833] border border-mc-diamond/50 text-mc-diamond rounded shadow-sm transition-all cursor-pointer"
             >
