@@ -75,9 +75,9 @@
 }
 
 /* Keep chat input cleanly above soft keyboard even on older mobile WebViews */
-@media (max-width: 639px) {
+@media (max-width: 767px) {
   html.keyboard-open .mobile-chat-panel {
-    height: min(420px, max(200px, calc(var(--vvh, 100dvh) - 24px)));
-    max-height: calc(var(--vvh, 100dvh) - 24px);
+    height: min(420px, max(200px, calc(var(--vvh, 100dvh) - 128px)));
+    max-height: calc(var(--vvh, 100dvh) - 128px);
   }
 }

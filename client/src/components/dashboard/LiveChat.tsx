@@ -17,6 +17,7 @@ interface LiveChatProps {
   onTriggerJoke?: () => void;
   botUsername: string;
   ownerIgn: string;
+  isTabActive?: boolean;
 }
 
 // Convert Minecraft formatting codes (§0-§f, §l, etc.) to colored React elements
@@ -75,6 +76,7 @@ export const LiveChat: React.FC<LiveChatProps> = ({
   onTriggerJoke,
   botUsername,
   ownerIgn,
+  isTabActive = true,
 }) => {
   const [inputText, setInputText] = useState('');
   const [sentHistory, setSentHistory] = useState<string[]>([]);
@@ -100,6 +102,13 @@ export const LiveChat: React.FC<LiveChatProps> = ({
     }
     prevMessagesLength.current = messages.length;
   }, [messages, isScrolledUp]);
+
+  // Scroll to latest when switching back to the Chat tab on mobile (if user wasn't scrolled up)
+  useEffect(() => {
+    if (isTabActive && !isScrolledUp && chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+  }, [isTabActive, isScrolledUp]);
 
   const scrollToBottom = () => {
     if (chatScrollRef.current) {
@@ -171,7 +180,7 @@ export const LiveChat: React.FC<LiveChatProps> = ({
   const slashCommands = ['/spawn', '/home', '/list', '/afk', `/msg ${ownerIgn}`];
 
   return (
-    <div className="mc-panel mobile-chat-panel flex flex-col h-[62dvh] max-h-[420px] min-h-[240px] sm:h-[420px] sm:max-h-none border border-mc-border shadow-lg relative overflow-hidden min-w-0">
+    <div className="mc-panel mobile-chat-panel flex flex-col h-[calc(100dvh-136px)] min-h-[220px] max-h-none md:h-[420px] border border-mc-border shadow-lg relative overflow-hidden min-w-0">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-mc-border bg-[#14151b] min-w-0">
         <div className="flex items-center justify-between gap-2 min-w-0">
