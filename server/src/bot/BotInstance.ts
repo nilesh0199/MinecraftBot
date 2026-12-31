@@ -1660,47 +1660,78 @@ export class BotInstance {
   /**
    * Inventory Interactions with Slot Boundary Protection
    */
-  public tossItem(slot: number, count?: number) {
-    if (!this.bot || this.status !== 'online') return;
+  public async tossItem(slot: number, count?: number): Promise<boolean> {
+    if (!this.bot || this.status !== 'online') return false;
 
     const validSlot = SecurityValidator.validateInventorySlot(slot);
-    if (!validSlot.valid) return;
+    if (!validSlot.valid || validSlot.sanitized === undefined) return false;
 
-    const item = this.bot.inventory?.slots?.[validSlot.sanitized!];
-    if (!item) return;
+    const targetSlot = validSlot.sanitized;
+    const item = this.bot.inventory?.slots?.[targetSlot];
+    if (!item) return false;
 
-    const amountToToss = (count && count > 0 && count <= item.count) ? count : item.count;
-    this.bot.toss(item.type, null, amountToToss)
-      .then(() => this.broadcastInventory())
-      .catch((err) => console.error('Toss error:', err));
+    const amountToToss = (count && count > 0 && count <= item.count) ? Math.floor(count) : item.count;
+    try {
+      if (amountToToss >= item.count) {
+        // Toss the exact clicked slot (avoids dropping a different stack of the same item type)
+        await this.bot.tossStack(item);
+      } else {
+        // Partial drop from the exact clicked slot: pick up stack, right-click outside N times, return remainder
+        await (this.bot as any).clickWindow(targetSlot, 0, 0);
+        for (let i = 0; i < amountToToss; i++) {
+          await (this.bot as any).clickWindow(-999, 1, 0);
+        }
+        if ((this.bot as any).inventory?.selectedItem) {
+          await (this.bot as any).clickWindow(targetSlot, 0, 0);
+        }
+      }
+      this.broadcastInventory();
+      this.emitChatMessage(`🗑️ Dropped ${amountToToss}x ${item.displayName || item.name} from slot #${targetSlot}.`, undefined, true);
+      return true;
+    } catch (err: any) {
+      console.error('Toss error:', err);
+      this.emitChatMessage(`⚠️ Failed to drop item: ${err?.message || 'inventory busy'}`, undefined, true);
+      return false;
+    }
   }
 
-  public tossAll() {
+  public async tossAll(): Promise<void> {
     if (!this.bot || this.status !== 'online') return;
     try {
-      const items = this.bot.inventory.items();
-      items.forEach((item, index) => {
-        setTimeout(() => {
-          if (this.bot && this.status === 'online') {
-            this.bot.tossStack(item).catch(() => {});
-          }
-        }, index * 100);
-      });
-    } catch (err) {}
+      const items = [...this.bot.inventory.items()];
+      for (const item of items) {
+        if (!this.bot || this.status !== 'online') break;
+        try {
+          await this.bot.tossStack(item);
+        } catch {}
+      }
+      this.broadcastInventory();
+      this.emitChatMessage(`🗑️ Dropped all items (${items.length} stacks).`, undefined, true);
+    } catch (err: any) {
+      this.emitChatMessage(`⚠️ Failed to drop all items: ${err?.message || 'error'}`, undefined, true);
+    }
   }
 
-  public equipItem(slot: number, destination: 'hand' | 'off-hand' | 'head' | 'torso' | 'legs' | 'feet') {
-    if (!this.bot || this.status !== 'online') return;
+  public async equipItem(slot: number, destination: 'hand' | 'off-hand' | 'head' | 'torso' | 'legs' | 'feet'): Promise<boolean> {
+    if (!this.bot || this.status !== 'online') return false;
 
     const validSlot = SecurityValidator.validateInventorySlot(slot);
-    if (!validSlot.valid) return;
+    if (!validSlot.valid || validSlot.sanitized === undefined) return false;
 
-    const item = this.bot.inventory?.slots?.[validSlot.sanitized!];
-    if (!item) return;
+    const targetSlot = validSlot.sanitized;
+    const item = this.bot.inventory?.slots?.[targetSlot];
+    if (!item) return false;
 
-    this.bot.equip(item, destination as any)
-      .then(() => this.broadcastInventory())
-      .catch((err) => console.error('Equip error:', err));
+    try {
+      await this.bot.equip(item, destination as any);
+      this.broadcastInventory();
+      this.emitChatMessage(`🛡️ Equipped ${item.displayName || item.name} → ${destination}.`, undefined, true);
+      return true;
+    } catch (err: any) {
+      console.error('Equip error:', err);
+      this.emitChatMessage(`⚠️ Failed to equip ${item.displayName || item.name} to ${destination}: ${err?.message || 'error'}`, undefined, true);
+      return false;
+    }
   }
 
   /**
@@ -1709,9 +1740,9 @@ export class BotInstance {
   public async eatItem(slot: number): Promise<boolean> {
     if (!this.bot || this.status !== 'online') return false;
     const validSlot = SecurityValidator.validateInventorySlot(slot);
-    if (!validSlot.valid) return false;
+    if (!validSlot.valid || validSlot.sanitized === undefined) return false;
 
-    const item = this.bot.inventory?.slots?.[validSlot.sanitized!];
+    const item = this.bot.inventory?.slots?.[validSlot.sanitized];
     if (!item) return false;
 
     try {
@@ -1719,9 +1750,11 @@ export class BotInstance {
       await this.bot.consume();
       this.broadcastState();
       this.broadcastInventory();
+      this.emitChatMessage(`🍖 Ate ${item.displayName || item.name}.`, undefined, true);
       return true;
     } catch (err: any) {
       console.warn(`[Bot ${this.config.username}] Eat error:`, err?.message);
+      this.emitChatMessage(`⚠️ Failed to eat ${item.displayName || item.name}: ${err?.message || 'error'}`, undefined, true);
       return false;
     }
   }
@@ -1732,36 +1765,53 @@ export class BotInstance {
   public async useItem(slot: number): Promise<boolean> {
     if (!this.bot || this.status !== 'online') return false;
     const validSlot = SecurityValidator.validateInventorySlot(slot);
-    if (!validSlot.valid) return false;
+    if (!validSlot.valid || validSlot.sanitized === undefined) return false;
 
-    const item = this.bot.inventory?.slots?.[validSlot.sanitized!];
+    const item = this.bot.inventory?.slots?.[validSlot.sanitized];
     if (!item) return false;
 
     try {
       await this.bot.equip(item, 'hand');
       this.bot.activateItem();
       this.broadcastInventory();
+      this.emitChatMessage(`⚡ Used ${item.displayName || item.name}.`, undefined, true);
       return true;
     } catch (err: any) {
+      this.emitChatMessage(`⚠️ Failed to use ${item.displayName || item.name}: ${err?.message || 'error'}`, undefined, true);
       return false;
     }
   }
 
   /**
-   * Move / Swap item between inventory slots (e.g. to hotbar)
+   * Move / Swap item between inventory slots (main inventory or hotbar)
    */
   public async moveItem(sourceSlot: number, destSlot: number): Promise<boolean> {
     if (!this.bot || this.status !== 'online') return false;
     const validSrc = SecurityValidator.validateInventorySlot(sourceSlot);
     const validDest = SecurityValidator.validateInventorySlot(destSlot);
-    if (!validSrc.valid || !validDest.valid) return false;
+    if (!validSrc.valid || !validDest.valid || validSrc.sanitized === undefined || validDest.sanitized === undefined) {
+      return false;
+    }
+
+    const src = validSrc.sanitized;
+    const dst = validDest.sanitized;
+    if (src === dst) return true;
+
+    const item = this.bot.inventory?.slots?.[src];
+    if (!item) {
+      this.emitChatMessage(`⚠️ Source slot #${src} is empty.`, undefined, true);
+      return false;
+    }
 
     try {
-      await (this.bot as any).moveSlotItem(validSrc.sanitized!, validDest.sanitized!);
+      await (this.bot as any).moveSlotItem(src, dst);
       this.broadcastInventory();
+      const label = (dst >= 36 && dst <= 44) ? `Hotbar Slot ${dst - 35}` : `Slot #${dst}`;
+      this.emitChatMessage(`⇄ Moved ${item.displayName || item.name} → ${label}.`, undefined, true);
       return true;
     } catch (err: any) {
       console.warn(`[Bot ${this.config.username}] Move item error:`, err?.message);
+      this.emitChatMessage(`⚠️ Failed to move item: ${err?.message || 'inventory busy'}`, undefined, true);
       return false;
     }
   }
@@ -1772,14 +1822,23 @@ export class BotInstance {
   public shareItem(slot: number) {
     if (!this.bot || this.status !== 'online') return;
     const validSlot = SecurityValidator.validateInventorySlot(slot);
-    if (!validSlot.valid) return;
+    if (!validSlot.valid || validSlot.sanitized === undefined) return;
 
-    const item = this.bot.inventory?.slots?.[validSlot.sanitized!];
+    const targetSlot = validSlot.sanitized;
+    const item = this.bot.inventory?.slots?.[targetSlot];
     if (!item) return;
 
     try {
-      this.bot.chat(`[Inventory] Slot ${validSlot.sanitized}: ${item.count}x ${item.displayName || item.name}`);
-    } catch (e) {}
+      const slotLabel = (targetSlot >= 36 && targetSlot <= 44) ? `Hotbar ${targetSlot - 35}` : `Slot ${targetSlot}`;
+      const details = this.serializeInventoryItem(item, targetSlot);
+      const display = details.customName || details.displayName || details.name;
+      const healthStr = (!details.unbreakable && details.maxDurability)
+        ? ` (${Math.max(0, details.maxDurability - (details.durabilityUsed || 0))}/${details.maxDurability})`
+        : (details.unbreakable ? ' (Unbreakable)' : '');
+      this.bot.chat(`[Inventory] ${slotLabel}: ${details.count}x ${display}${healthStr}`);
+    } catch (e: any) {
+      this.emitChatMessage(`⚠️ Failed to share item: ${e?.message || 'error'}`, undefined, true);
+    }
   }
 
   private extractPlainText(value: any): string | null {

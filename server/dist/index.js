@@ -363,10 +363,11 @@ io.on('connection', (socket) => {
         }
     });
     // Event: Equip Item
+    const VALID_EQUIP_DESTS = new Set(['hand', 'off-hand', 'head', 'torso', 'legs', 'feet']);
     socket.on('equip-item', (data) => {
         const slotId = getSlot(data);
         const bot = botManager.getBot(slotId);
-        if (bot && typeof data?.slot === 'number') {
+        if (bot && typeof data?.slot === 'number' && typeof data?.destination === 'string' && VALID_EQUIP_DESTS.has(data.destination)) {
             const slotValidation = validator_1.SecurityValidator.validateInventorySlot(data.slot);
             if (slotValidation.valid && slotValidation.sanitized !== undefined) {
                 bot.equipItem(slotValidation.sanitized, data.destination);

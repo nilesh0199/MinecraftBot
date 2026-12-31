@@ -85,9 +85,25 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   botState,
 }) => {
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
+  const [movingFromSlot, setMovingFromSlot] = useState<number | null>(null);
+  const [actionStatus, setActionStatus] = useState<string | null>(null);
   const [hoveredSlot, setHoveredSlot] = useState<number | null>(null);
   const [activeHotbarIndex, setActiveHotbarIndex] = useState<number>(0); // 0 to 8 (slots 36 to 44)
   const drawerRef = useRef<HTMLDivElement>(null);
+  const gridTopRef = useRef<HTMLDivElement>(null);
+  const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flashStatus = (msg: string) => {
+    setActionStatus(msg);
+    if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
+    statusTimerRef.current = setTimeout(() => setActionStatus(null), 2200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
+    };
+  }, []);
 
   // Map items by slot index
   const itemMap = new Map<number, InventoryItem>();
@@ -97,15 +113,29 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
   // Always derive live item data so count, durability/health, and enchants update in real time
   const selectedItem = selectedSlot !== null ? (itemMap.get(selectedSlot) ?? null) : null;
+  const movingItem = movingFromSlot !== null ? (itemMap.get(movingFromSlot) ?? null) : null;
 
-  // Support hotkeys 1-9 to select active hotbar slot
+  // Cancel Move Mode automatically if the source slot becomes empty
+  useEffect(() => {
+    if (movingFromSlot !== null && !itemMap.has(movingFromSlot)) {
+      setMovingFromSlot(null);
+    }
+  }, [items, movingFromSlot]);
+
+  // Support hotkeys 1-9 to select active hotbar slot, and Escape to cancel Move Mode
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && movingFromSlot !== null) {
+        setMovingFromSlot(null);
+        flashStatus('Move cancelled');
+        return;
+      }
+
       // If typing in an input or textarea, ignore
       if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
 
       const num = parseInt(e.key, 10);
-      if (!isNaN(num) && num >= 1 && num <= 9) {
+      if (!isNaN(num) && num >= 1 && num <= 9 && movingFromSlot === null) {
         setActiveHotbarIndex(num - 1);
         sounds.playClick();
         // Equip item in hotbar slot to main hand
@@ -118,10 +148,30 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [items, onEquipItem]);
+  }, [items, onEquipItem, movingFromSlot]);
 
   const handleSlotClick = (slotNumber: number) => {
     sounds.playClick();
+
+    // If Move Mode is active, tapping any slot moves or swaps the item there (without equipping)
+    if (movingFromSlot !== null) {
+      if (slotNumber === movingFromSlot) {
+        setMovingFromSlot(null);
+        flashStatus('Move cancelled');
+        return;
+      }
+      const srcItem = itemMap.get(movingFromSlot);
+      if (srcItem) {
+        const destItem = itemMap.get(slotNumber);
+        onMoveItem?.(movingFromSlot, slotNumber);
+        const verb = destItem ? 'Swapped' : 'Moved';
+        flashStatus(`${verb} ${srcItem.customName || srcItem.displayName} → ${getSlotLabel(slotNumber)}`);
+        setSelectedSlot(slotNumber);
+      }
+      setMovingFromSlot(null);
+      return;
+    }
+
     const item = itemMap.get(slotNumber);
     if (item) {
       setSelectedSlot(slotNumber);
@@ -136,14 +186,18 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     // If clicking a hotbar slot, also set as active hotbar index
     if (slotNumber >= 36 && slotNumber <= 44) {
       setActiveHotbarIndex(slotNumber - 36);
-      onEquipItem(slotNumber, 'hand');
+      if (item) {
+        onEquipItem(slotNumber, 'hand');
+      }
     }
   };
 
   const renderSlot = (slotNumber: number, isHotbar: boolean = false, colIndex: number = 0) => {
     const item = itemMap.get(slotNumber);
+    const isMovingSource = movingFromSlot === slotNumber && Boolean(item);
+    const isMoveTarget = movingFromSlot !== null && movingFromSlot !== slotNumber;
     const isSelected = selectedSlot === slotNumber && Boolean(item);
-    const isHovered = hoveredSlot === slotNumber;
+    const isHovered = hoveredSlot === slotNumber && movingFromSlot === null;
     const isCurrentActiveHotbar = isHotbar && (slotNumber - 36 === activeHotbarIndex);
     const meta = item ? getItemMeta(item.name) : null;
     const slotDurabilityPercent =
@@ -158,7 +212,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         onMouseEnter={() => setHoveredSlot(slotNumber)}
         onMouseLeave={() => setHoveredSlot(null)}
         className={`relative mc-slot group cursor-pointer transition-all hover:z-30 ${
-          isCurrentActiveHotbar
+          isMovingSource
+            ? 'ring-2 ring-amber-400 border-amber-400 bg-amber-950/50 z-20 animate-pulse'
+            : isMoveTarget
+            ? 'border-dashed border-emerald-400/80 bg-emerald-950/15 hover:bg-emerald-950/50 hover:border-emerald-300 hover:ring-2 hover:ring-emerald-400'
+            : isCurrentActiveHotbar
             ? 'ring-2 ring-white border-white bg-[#282a36] scale-105 z-10'
             : isSelected
             ? 'ring-2 ring-mc-green border-mc-green bg-[#1f232e] z-20'
@@ -280,7 +338,38 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         </div>
       )}
 
-      <div className="flex flex-col items-center w-full min-w-0">
+      <div ref={gridTopRef} className="flex flex-col items-center w-full min-w-0">
+        {/* Inline Action Feedback Toast */}
+        {actionStatus && (
+          <div className="mb-3 w-full max-w-[492px] px-3 py-2 rounded border border-emerald-500/60 bg-emerald-950/60 text-emerald-200 text-xs font-mono text-center break-words">
+            ✓ {actionStatus}
+          </div>
+        )}
+
+        {/* Active Move / Swap Mode Banner */}
+        {movingFromSlot !== null && movingItem && (
+          <div className="mb-3 w-full max-w-[492px] px-3 py-2.5 rounded border-2 border-amber-400/80 bg-amber-950/60 text-amber-100 text-xs font-mono flex flex-wrap items-center justify-between gap-2 shadow-lg">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <ArrowRightLeft className="w-4 h-4 text-amber-300 shrink-0 animate-pulse" />
+              <span className="break-words min-w-0">
+                Moving <strong className="text-white">{movingItem.customName || movingItem.displayName}</strong> from{' '}
+                <span className="text-amber-300">{getSlotLabel(movingFromSlot)}</span> — tap any slot to move or swap.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playClick();
+                setMovingFromSlot(null);
+                flashStatus('Move cancelled');
+              }}
+              className="px-2.5 py-1 rounded bg-black/50 hover:bg-black/80 border border-amber-400/60 text-amber-200 text-[11px] font-mono cursor-pointer shrink-0"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+
         {/* Main Inventory: 3 Rows of 9 (Slots 9 to 35) */}
         <div className="mb-3 w-full max-w-[492px] min-w-0">
           <div className="text-[10px] font-mono uppercase text-slate-400 mb-1.5 text-center flex items-center justify-center gap-2">
@@ -458,6 +547,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 onClick={() => {
                   sounds.playClick();
                   setSelectedSlot(null);
+                  setMovingFromSlot(null);
                 }}
                 className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition-colors cursor-pointer shrink-0"
                 title="Close Drawer"
@@ -478,7 +568,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     onClick={() => {
                       sounds.playPop();
                       onTossItem(selectedItem.slot, 1);
-                      if (selectedItem.count <= 1) setSelectedSlot(null);
+                      flashStatus(`Dropped 1x ${displayTitle}`);
+                      if (selectedItem.count <= 1) {
+                        setSelectedSlot(null);
+                        setMovingFromSlot(null);
+                      }
                     }}
                     className={`px-2.5 py-2 sm:py-1.5 text-xs font-mono bg-[#222430] hover:bg-red-950/40 hover:border-red-700 border border-mc-border rounded text-slate-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors ${
                       selectedItem.count <= 1 ? 'col-span-2' : ''
@@ -494,6 +588,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         sounds.playPop();
                         const half = Math.floor(selectedItem.count / 2);
                         onTossItem(selectedItem.slot, half);
+                        flashStatus(`Dropped ${half}x ${displayTitle}`);
                       }}
                       className="px-2.5 py-2 sm:py-1.5 text-xs font-mono bg-[#222430] hover:bg-red-950/40 hover:border-red-700 border border-mc-border rounded text-slate-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
                     >
@@ -506,9 +601,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     onClick={() => {
                       sounds.playPop();
                       onTossItem(selectedItem.slot, selectedItem.count);
+                      flashStatus(`Dropped ${selectedItem.count}x ${displayTitle}`);
                       setSelectedSlot(null);
+                      setMovingFromSlot(null);
                     }}
-                    className="px-2.5 py-1.5 text-xs font-mono bg-[#2a1a1e] hover:bg-red-900/60 border border-red-900/60 hover:border-red-500 rounded text-red-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors col-span-2"
+                    className="px-2.5 py-2 sm:py-1.5 text-xs font-mono bg-[#2a1a1e] hover:bg-red-900/60 border border-red-900/60 hover:border-red-500 rounded text-red-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors col-span-2"
                   >
                     <Trash2 className="w-3.5 h-3.5 text-red-400" />
                     <span>Drop All ({selectedItem.count})</span>
@@ -526,8 +623,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     onClick={() => {
                       sounds.playClick();
                       onEquipItem(selectedItem.slot, 'hand');
+                      flashStatus(`Equipped ${displayTitle} to Main Hand`);
                     }}
-                    className="px-2.5 py-1.5 text-xs font-mono bg-[#222430] hover:bg-emerald-950/40 hover:border-mc-green border border-mc-border rounded text-slate-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                    className="px-2.5 py-2 sm:py-1.5 text-xs font-mono bg-[#222430] hover:bg-emerald-950/40 hover:border-mc-green border border-mc-border rounded text-slate-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <Hand className="w-3.5 h-3.5 text-mc-green" />
                     <span>Main Hand</span>
@@ -537,8 +635,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     onClick={() => {
                       sounds.playClick();
                       onEquipItem(selectedItem.slot, 'off-hand');
+                      flashStatus(`Equipped ${displayTitle} to Off-Hand`);
                     }}
-                    className="px-2.5 py-1.5 text-xs font-mono bg-[#222430] hover:bg-cyan-950/40 hover:border-mc-diamond border border-mc-border rounded text-slate-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                    className="px-2.5 py-2 sm:py-1.5 text-xs font-mono bg-[#222430] hover:bg-cyan-950/40 hover:border-mc-diamond border border-mc-border rounded text-slate-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <Shield className="w-3.5 h-3.5 text-mc-diamond" />
                     <span>Off-Hand</span>
@@ -549,9 +648,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       onClick={() => {
                         sounds.playClick();
                         onEquipItem(selectedItem.slot, armor.destination);
+                        flashStatus(`Equipped ${displayTitle} (${armor.label})`);
                         setSelectedSlot(null);
                       }}
-                      className="px-2.5 py-1.5 text-xs font-mono bg-[#162938] hover:bg-cyan-900/60 border border-cyan-800 hover:border-cyan-400 rounded text-cyan-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors col-span-2 font-semibold"
+                      className="px-2.5 py-2 sm:py-1.5 text-xs font-mono bg-[#162938] hover:bg-cyan-900/60 border border-cyan-800 hover:border-cyan-400 rounded text-cyan-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors col-span-2 font-semibold"
                     >
                       <Shield className="w-3.5 h-3.5 text-cyan-400" />
                       <span>{armor.label}</span>
@@ -571,8 +671,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       onClick={() => {
                         sounds.playClick();
                         onEatItem?.(selectedItem.slot);
+                        flashStatus(`Eating ${displayTitle}...`);
                       }}
-                      className="px-2.5 py-1.5 text-xs font-mono bg-[#2b2113] hover:bg-amber-900/60 border border-amber-800 hover:border-amber-400 rounded text-amber-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors font-semibold"
+                      className="px-2.5 py-2 sm:py-1.5 text-xs font-mono bg-[#2b2113] hover:bg-amber-900/60 border border-amber-800 hover:border-amber-400 rounded text-amber-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors font-semibold"
                     >
                       <Utensils className="w-3.5 h-3.5 text-amber-400" />
                       <span>Eat Food 🍗</span>
@@ -584,8 +685,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       onClick={() => {
                         sounds.playClick();
                         onUseItem?.(selectedItem.slot);
+                        flashStatus(`Using ${displayTitle}...`);
                       }}
-                      className="px-2.5 py-1.5 text-xs font-mono bg-[#26162d] hover:bg-purple-900/60 border border-purple-800 hover:border-purple-400 rounded text-purple-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors font-semibold"
+                      className="px-2.5 py-2 sm:py-1.5 text-xs font-mono bg-[#26162d] hover:bg-purple-900/60 border border-purple-800 hover:border-purple-400 rounded text-purple-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors font-semibold"
                     >
                       <Zap className="w-3.5 h-3.5 text-purple-400" />
                       <span>Use / Activate ⚡</span>
@@ -596,8 +698,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     onClick={() => {
                       sounds.playClick();
                       onShareItem?.(selectedItem.slot);
+                      flashStatus(`Shared ${displayTitle} in chat`);
                     }}
-                    className="px-2.5 py-1.5 text-xs font-mono bg-[#222430] hover:bg-[#2c2f3d] border border-mc-border rounded text-slate-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                    className="px-2.5 py-2 sm:py-1.5 text-xs font-mono bg-[#222430] hover:bg-[#2c2f3d] border border-mc-border rounded text-slate-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <MessageSquare className="w-3.5 h-3.5 text-mc-green" />
                     <span>Share in Chat 💬</span>
@@ -606,39 +709,71 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               </div>
             </div>
 
-            {/* Quick Move to Hotbar (Slots 1 to 9) */}
-            <div className="mt-3 pt-2.5 border-t border-mc-border/60 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 min-w-0">
-              <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-300">
-                <ArrowRightLeft className="w-3.5 h-3.5 text-mc-green shrink-0" />
-                <span>Move to Hotbar:</span>
-              </div>
+            {/* Move / Swap to Any Inventory Slot + Quick Move to Hotbar */}
+            <div className="mt-3 pt-2.5 border-t border-mc-border/60 space-y-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playClick();
+                  if (movingFromSlot === selectedItem.slot) {
+                    setMovingFromSlot(null);
+                    flashStatus('Move cancelled');
+                  } else {
+                    setMovingFromSlot(selectedItem.slot);
+                    setTimeout(() => {
+                      gridTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 50);
+                  }
+                }}
+                className={`w-full px-3 py-2.5 sm:py-2 rounded border text-xs font-mono font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                  movingFromSlot === selectedItem.slot
+                    ? 'bg-amber-900/60 border-amber-400 text-amber-100 hover:bg-amber-900/80'
+                    : 'bg-[#162925] border-emerald-600/70 text-emerald-200 hover:bg-emerald-900/50 hover:border-emerald-400'
+                }`}
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {movingFromSlot === selectedItem.slot
+                    ? 'Cancel Move Mode'
+                    : 'Move / Swap to Any Slot'}
+                </span>
+              </button>
 
-              <div className="grid grid-cols-9 gap-1 w-full sm:w-auto">
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => {
-                  const targetSlot = 35 + num;
-                  const isCurrent = selectedItem.slot === targetSlot;
-                  return (
-                    <button
-                      key={num}
-                      onClick={() => {
-                        if (!isCurrent) {
-                          sounds.playClick();
-                          onMoveItem?.(selectedItem.slot, targetSlot);
-                          setSelectedSlot(null);
-                        }
-                      }}
-                      disabled={isCurrent}
-                      className={`h-8 w-full sm:w-7 sm:h-7 text-[10px] sm:text-xs font-pixel rounded border transition-all cursor-pointer flex items-center justify-center ${
-                        isCurrent
-                          ? 'bg-mc-green text-black border-mc-green font-bold cursor-default'
-                          : 'bg-[#1b1c24] hover:bg-mc-green/20 hover:border-mc-green text-slate-200 border-mc-border'
-                      }`}
-                      title={`Move item to Hotbar Slot ${num} (Inventory Slot ${targetSlot})`}
-                    >
-                      {num}
-                    </button>
-                  );
-                })}
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 min-w-0">
+                <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-300">
+                  <ArrowRightLeft className="w-3.5 h-3.5 text-mc-green shrink-0" />
+                  <span>Quick Move to Hotbar:</span>
+                </div>
+
+                <div className="grid grid-cols-9 gap-1 w-full sm:w-auto">
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => {
+                    const targetSlot = 35 + num;
+                    const isCurrent = selectedItem.slot === targetSlot;
+                    return (
+                      <button
+                        key={num}
+                        onClick={() => {
+                          if (!isCurrent) {
+                            sounds.playClick();
+                            onMoveItem?.(selectedItem.slot, targetSlot);
+                            setMovingFromSlot(null);
+                            setSelectedSlot(targetSlot);
+                            flashStatus(`Moved ${displayTitle} → Hotbar Slot ${num}`);
+                          }
+                        }}
+                        disabled={isCurrent}
+                        className={`h-8 w-full sm:w-7 sm:h-7 text-[10px] sm:text-xs font-pixel rounded border transition-all cursor-pointer flex items-center justify-center ${
+                          isCurrent
+                            ? 'bg-mc-green text-black border-mc-green font-bold cursor-default'
+                            : 'bg-[#1b1c24] hover:bg-mc-green/20 hover:border-mc-green text-slate-200 border-mc-border'
+                        }`}
+                        title={`Move item to Hotbar Slot ${num} (Inventory Slot ${targetSlot})`}
+                      >
+                        {num}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>
