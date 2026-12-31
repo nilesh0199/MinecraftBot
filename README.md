@@ -80,10 +80,9 @@ A full-stack, headless Minecraft AFK bot platform with an authentic **Minecraft-
 ---
 
 ### 7. In-Game Ownership Transfer & Dynamic Username Switch
-* **`✏️ Change` Button (HUD)**:
+* **`✏️ Change` Button (HUD — Browser Only)**:
   * Click the `✏️ Change` button directly beside the bot username in the dashboard HUD.
   * Enter a new Minecraft username: the bot announces the change in chat, cleanly disconnects, and **automatically rejoins the server in 10 seconds** with the new identity!
-* **`!rename <NewUsername>`**: Switch the bot's username directly via in-game Minecraft chat.
 * **`!transfer <NewOwnerIGN>`**: Reassign authorized bot controller in-game to another player at any time.
 
 ---
@@ -102,7 +101,6 @@ A full-stack, headless Minecraft AFK bot platform with an authentic **Minecraft-
 | `!stop` / `!halt` | Public | Stops pathfinding and stays in place |
 | `!status` | Public | Reports HP, hunger, coords, dimension, and sleeping status |
 | `!shutdown bot` | **Owner Only** | Safely & permanently shuts down the bot |
-| `!rename <NewName>` | **Owner Only** | Changes bot username and rejoins in 10 seconds |
 | `!transfer <Player>` | **Owner Only** | Transfers bot ownership to another player IGN |
 | `!ai on` / `!ai off` | **Owner Only** | Enables or disables Groq AI chat companion |
 | `!dropall` / `!toss` | **Owner Only** | Drops all inventory items at the bot's feet |

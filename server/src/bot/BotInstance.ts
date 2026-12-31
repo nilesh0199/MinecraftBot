@@ -778,7 +778,7 @@ export class BotInstance {
     // 1. HELP / COMMANDS (Available for everyone)
     if (lower === '!help' || lower === '!commands' || lower === '!cmds') {
       this.lastInGameCommandTime = now;
-      this.bot.chat(`[Commands] Public: !help, !joke, !chat <msg>, !sleep, !wake, !nightskip, !follow, !stop, !status | Owner (${this.config.ownerIgn}): !rename <Name>, !shutdown bot, !transfer <IGN>, !ai on/off, !dropall, !eat, !attack`);
+      this.bot.chat(`[Commands] Public: !help, !joke, !chat <msg>, !sleep, !wake, !nightskip, !follow, !stop, !status | Owner (${this.config.ownerIgn}): !shutdown bot, !transfer <IGN>, !ai on/off, !dropall, !eat, !attack`);
       return;
     }
 
@@ -927,26 +927,6 @@ export class BotInstance {
       this.broadcastState();
       this.io.to(this.userId).emit('owner-updated', { slotId: this.userId, newOwner: validation.sanitized });
       this.bot.chat(`👑 [Ownership Transferred] ${oldOwner} transferred bot ownership to <${validation.sanitized}>!`);
-      return;
-    }
-
-    // Change Bot Username & Rejoin in 10s: !name <NewUsername> or !rename <NewUsername>
-    if (lower.startsWith('!name ') || lower.startsWith('!rename ')) {
-      this.lastInGameCommandTime = now;
-      if (!isOwner) {
-        this.bot.chat(`Sorry ${sender}, only current owner <${this.config.ownerIgn}> can change bot username!`);
-        return;
-      }
-      const parts = trimmed.split(/\s+/);
-      const targetName = parts[1]?.trim();
-      if (!targetName) {
-        this.bot.chat(`Usage: !rename <NewUsername>`);
-        return;
-      }
-      const res = this.changeUsernameAndRejoin(targetName, 10);
-      if (!res.success && res.error) {
-        this.bot.chat(`Error: ${res.error}`);
-      }
       return;
     }
 
