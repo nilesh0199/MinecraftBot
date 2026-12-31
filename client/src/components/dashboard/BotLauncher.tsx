@@ -134,15 +134,15 @@ export const BotLauncher: React.FC<BotLauncherProps> = ({
   };
 
   return (
-    <div className="mc-panel p-6 border-2 border-mc-border shadow-2xl relative">
-      <div className="flex items-center justify-between border-b border-mc-border pb-4 mb-5">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-mc-green/20 border border-mc-green/40 flex items-center justify-center rounded">
-            <Sparkles className="w-5 h-5 text-mc-green" />
+    <div className="mc-panel p-4 sm:p-6 border-2 border-mc-border shadow-2xl relative min-w-0">
+      <div className="flex items-center justify-between gap-2 border-b border-mc-border pb-3 sm:pb-4 mb-4 sm:mb-5">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 bg-mc-green/20 border border-mc-green/40 flex items-center justify-center rounded shrink-0">
+            <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-mc-green" />
           </div>
-          <div>
-            <h3 className="font-pixel text-sm text-slate-100">Spawn Minecraft Bot</h3>
-            <p className="text-xs text-slate-400 font-mono">Cracked / Offline Server Session</p>
+          <div className="min-w-0">
+            <h3 className="font-pixel text-xs sm:text-sm text-slate-100 leading-relaxed">Spawn Minecraft Bot</h3>
+            <p className="text-[11px] sm:text-xs text-slate-400 font-mono">Cracked / Offline Server Session</p>
           </div>
         </div>
 
@@ -207,7 +207,10 @@ export const BotLauncher: React.FC<BotLauncherProps> = ({
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="e.g. Nilesh_AFK"
-            className="w-full bg-[#121318] border border-mc-border px-3 py-2 text-sm text-slate-100 rounded focus:border-mc-green focus:outline-none font-mono"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            className="w-full bg-[#121318] border border-mc-border px-3 py-2.5 sm:py-2 text-base sm:text-sm text-slate-100 rounded focus:border-mc-green focus:outline-none font-mono"
           />
         </div>
 
@@ -240,7 +243,7 @@ export const BotLauncher: React.FC<BotLauncherProps> = ({
               {serverList.map((addr) => (
                 <div
                   key={addr}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono rounded border transition-colors ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono rounded border transition-colors max-w-full min-w-0 ${
                     serverAddress === addr
                       ? 'bg-mc-diamond/20 border-mc-diamond text-mc-diamond font-bold'
                       : 'bg-[#14151b] border-mc-border text-slate-300 hover:border-slate-500'
@@ -249,7 +252,7 @@ export const BotLauncher: React.FC<BotLauncherProps> = ({
                   <button
                     type="button"
                     onClick={() => setServerAddress(addr)}
-                    className="cursor-pointer"
+                    className="cursor-pointer truncate min-w-0"
                   >
                     {addr}
                   </button>
@@ -259,10 +262,10 @@ export const BotLauncher: React.FC<BotLauncherProps> = ({
                       e.stopPropagation();
                       handleRemoveServer(addr);
                     }}
-                    className="text-slate-500 hover:text-red-400 p-0.5 rounded hover:bg-red-950/50 transition-colors ml-0.5 cursor-pointer"
+                    className="text-slate-500 hover:text-red-400 p-1 rounded hover:bg-red-950/50 transition-colors ml-0.5 cursor-pointer shrink-0"
                     title={`Delete ${addr}`}
                   >
-                    <X className="w-2.5 h-2.5" />
+                    <X className="w-3 h-3" />
                   </button>
                 </div>
               ))}
@@ -274,10 +277,13 @@ export const BotLauncher: React.FC<BotLauncherProps> = ({
               type="text"
               value={serverAddress}
               onChange={(e) => setServerAddress(e.target.value)}
-              placeholder="e.g. play.example.com or mc.myserver.net:25565"
-              className="w-full bg-[#121318] border border-mc-border px-3 py-2 text-sm text-mc-diamond rounded focus:border-mc-diamond focus:outline-none font-mono"
+              placeholder="play.example.com:25565"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="w-full bg-[#121318] border border-mc-border pl-3 pr-9 py-2.5 sm:py-2 text-base sm:text-sm text-mc-diamond rounded focus:border-mc-diamond focus:outline-none font-mono"
             />
-            <Server className="w-4 h-4 text-slate-500 absolute right-3 top-2.5 pointer-events-none" />
+            <Server className="w-4 h-4 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
           <p className="text-[11px] text-slate-500 mt-1">
             Enter your server address. Defaults to port 25565 if omitted.
@@ -295,10 +301,10 @@ export const BotLauncher: React.FC<BotLauncherProps> = ({
               type="password"
               value={authPassword}
               onChange={(e) => setAuthPassword(e.target.value)}
-              placeholder="Sent as /login <password> automatically"
-              className="w-full bg-[#121318] border border-mc-border px-3 py-2 text-sm text-slate-100 rounded focus:border-mc-green focus:outline-none font-mono"
+              placeholder="/login <password>"
+              className="w-full bg-[#121318] border border-mc-border pl-3 pr-9 py-2.5 sm:py-2 text-base sm:text-sm text-slate-100 rounded focus:border-mc-green focus:outline-none font-mono"
             />
-            <Key className="w-4 h-4 text-slate-500 absolute right-3 top-2.5 pointer-events-none" />
+            <Key className="w-4 h-4 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
         </div>
 
@@ -310,7 +316,7 @@ export const BotLauncher: React.FC<BotLauncherProps> = ({
           <select
             value={version}
             onChange={(e) => setVersion(e.target.value)}
-            className="w-full bg-[#121318] border border-mc-border px-3 py-2 text-xs text-slate-200 rounded focus:border-mc-green focus:outline-none font-mono cursor-pointer"
+            className="w-full bg-[#121318] border border-mc-border px-3 py-2.5 sm:py-2 text-base sm:text-xs text-slate-200 rounded focus:border-mc-green focus:outline-none font-mono cursor-pointer"
           >
             <option value="auto">⚡ Auto-Negotiate (Auto-Detect Server Version - Recommended)</option>
             <option value="1.21.11">1.21.11 (Protocol 774)</option>
@@ -347,32 +353,32 @@ export const BotLauncher: React.FC<BotLauncherProps> = ({
             Startup Automation Modes
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer select-none">
+          <label className="flex items-center gap-2.5 py-0.5 text-xs text-slate-200 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={autoEat}
               onChange={(e) => setAutoEat(e.target.checked)}
-              className="rounded bg-[#1a1b20] border-mc-border text-mc-green focus:ring-0"
+              className="w-4 h-4 shrink-0 rounded bg-[#1a1b20] border-mc-border text-mc-green focus:ring-0"
             />
             <span>Auto-Eat (Feeds itself when hunger drops)</span>
           </label>
 
-          <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer select-none">
+          <label className="flex items-center gap-2.5 py-0.5 text-xs text-slate-200 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={antiAfk}
               onChange={(e) => setAntiAfk(e.target.checked)}
-              className="rounded bg-[#1a1b20] border-mc-border text-mc-green focus:ring-0"
+              className="w-4 h-4 shrink-0 rounded bg-[#1a1b20] border-mc-border text-mc-green focus:ring-0"
             />
             <span>Anti-AFK (Micro head rotation and random sneak)</span>
           </label>
 
-          <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer select-none">
+          <label className="flex items-center gap-2.5 py-0.5 text-xs text-slate-200 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={autoAttack}
               onChange={(e) => setAutoAttack(e.target.checked)}
-              className="rounded bg-[#1a1b20] border-mc-border text-mc-green focus:ring-0"
+              className="w-4 h-4 shrink-0 rounded bg-[#1a1b20] border-mc-border text-mc-green focus:ring-0"
             />
             <span>Auto-Attack (Mob Farm Clicker with weapon cooldown)</span>
           </label>
@@ -387,23 +393,23 @@ export const BotLauncher: React.FC<BotLauncherProps> = ({
 
         <div className="pt-2">
           {isLaunching ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <button
                 type="button"
                 disabled
                 className="flex-1 mc-btn-green py-3.5 flex items-center justify-center gap-2 opacity-90 cursor-wait shadow-lg"
               >
-                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                <span className="font-pixel text-xs">Connecting Bot to Server...</span>
+                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
+                <span className="font-pixel text-[11px] sm:text-xs">Connecting Bot...</span>
               </button>
               {onCancelLaunch && (
                 <button
                   type="button"
                   onClick={onCancelLaunch}
-                  className="px-4 py-3.5 bg-red-950/90 hover:bg-red-900 border border-red-600/90 hover:border-red-500 text-red-200 font-pixel text-xs rounded transition-all flex items-center gap-1.5 shadow-lg cursor-pointer hover:scale-[1.02] active:scale-[0.98]"
+                  className="px-4 py-3.5 bg-red-950/90 hover:bg-red-900 border border-red-600/90 hover:border-red-500 text-red-200 font-pixel text-[11px] sm:text-xs rounded transition-all flex items-center justify-center gap-1.5 shadow-lg cursor-pointer hover:scale-[1.02] active:scale-[0.98]"
                   title="Cancel connecting and unlock launcher"
                 >
-                  <Square className="w-3.5 h-3.5 fill-current text-red-400" />
+                  <Square className="w-3.5 h-3.5 fill-current text-red-400 shrink-0" />
                   <span>Stop / Cancel</span>
                 </button>
               )}

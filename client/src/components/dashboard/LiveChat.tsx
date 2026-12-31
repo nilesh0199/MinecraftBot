@@ -171,19 +171,21 @@ export const LiveChat: React.FC<LiveChatProps> = ({
   const slashCommands = ['/spawn', '/home', '/list', '/afk', `/msg ${ownerIgn}`];
 
   return (
-    <div className="mc-panel flex flex-col h-[420px] border border-mc-border shadow-lg relative">
+    <div className="mc-panel mobile-chat-panel flex flex-col h-[62dvh] max-h-[420px] min-h-[240px] sm:h-[420px] sm:max-h-none border border-mc-border shadow-lg relative overflow-hidden min-w-0">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-mc-border bg-[#14151b]">
-        <div className="flex items-center gap-2">
-          <MessageSquare className="w-4 h-4 text-mc-green" />
-          <h4 className="font-pixel text-xs text-slate-100">Live In-Game Chat</h4>
-          <span className="text-[10px] font-mono text-slate-400">
-            ({messages.length} lines)
-          </span>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-mc-border bg-[#14151b] min-w-0">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <MessageSquare className="w-4 h-4 text-mc-green shrink-0" />
+            <h4 className="font-pixel text-[11px] sm:text-xs text-slate-100 whitespace-nowrap">
+              <span className="sm:hidden">Live Chat</span>
+              <span className="hidden sm:inline">Live In-Game Chat</span>
+            </h4>
+            <span className="text-[10px] font-mono text-slate-400 shrink-0">
+              ({messages.length})
+            </span>
+          </div>
 
-        {/* Toolbar: AI Joke & Quick Slash Commands */}
-        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => {
@@ -194,19 +196,40 @@ export const LiveChat: React.FC<LiveChatProps> = ({
                 onSendMessage('!joke');
               }
             }}
-            className="flex items-center gap-1.5 px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 hover:border-amber-400 text-amber-300 font-pixel text-[11px] rounded transition-all cursor-pointer shadow-sm hover:scale-105 active:scale-95"
+            className="flex sm:hidden items-center gap-1 px-2.5 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 font-pixel text-[10px] rounded transition-all cursor-pointer shrink-0"
+            title="Ask AI to tell a funny Minecraft joke in chat"
+          >
+            <Sparkles className="w-3 h-3 text-amber-400 fill-amber-400 animate-pulse" />
+            <span>AI Joke</span>
+          </button>
+        </div>
+
+        {/* Toolbar: AI Joke (desktop) & Quick Slash Commands */}
+        <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => {
+              sounds.playClick();
+              if (onTriggerJoke) {
+                onTriggerJoke();
+              } else {
+                onSendMessage('!joke');
+              }
+            }}
+            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 hover:border-amber-400 text-amber-300 font-pixel text-[11px] rounded transition-all cursor-pointer shadow-sm hover:scale-105 active:scale-95 shrink-0"
             title="Ask AI to tell a funny Minecraft joke in chat"
           >
             <Sparkles className="w-3 h-3 text-amber-400 fill-amber-400 animate-pulse" />
             <span>AI Joke</span>
           </button>
 
-          <div className="flex items-center gap-1 font-mono text-[10px] overflow-x-auto max-w-[240px]">
+          <div className="flex items-center gap-1.5 font-mono text-[10px] overflow-x-auto w-full sm:w-auto sm:max-w-[240px] min-w-0 pb-0.5">
             {slashCommands.map((cmd) => (
               <button
                 key={cmd}
+                type="button"
                 onClick={() => onSendMessage(cmd)}
-                className="px-2 py-0.5 bg-[#1f2029] hover:bg-[#282a36] border border-mc-border text-slate-300 rounded whitespace-nowrap transition-colors cursor-pointer"
+                className="px-2.5 py-1 sm:px-2 sm:py-0.5 bg-[#1f2029] hover:bg-[#282a36] border border-mc-border text-slate-300 rounded whitespace-nowrap transition-colors cursor-pointer shrink-0"
               >
                 {cmd}
               </button>
@@ -219,10 +242,10 @@ export const LiveChat: React.FC<LiveChatProps> = ({
       <div
         ref={chatScrollRef}
         onScroll={handleScroll}
-        className="flex-1 p-3 overflow-y-auto space-y-1 font-mono text-xs bg-[#0e0f13] relative"
+        className="flex-1 p-2.5 sm:p-3 overflow-y-auto overflow-x-hidden space-y-1 font-mono text-xs bg-[#0e0f13] relative min-w-0"
       >
         {messages.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-slate-500 space-y-1">
+          <div className="h-full flex flex-col items-center justify-center text-center px-3 text-slate-500 space-y-1">
             <Terminal className="w-8 h-8 opacity-40 mb-1" />
             <p>Chat feed is quiet</p>
             <p className="text-[10px]">Server messages, player whispers, and chat will stream here live</p>
@@ -236,12 +259,12 @@ export const LiveChat: React.FC<LiveChatProps> = ({
             return (
               <div
                 key={msg.id}
-                className={`group py-1 px-2 rounded transition-colors hover:bg-[#181920] flex items-start justify-between gap-2 ${
+                className={`group py-1 px-2 rounded transition-colors hover:bg-[#181920] flex items-start justify-between gap-2 min-w-0 ${
                   isOwner ? 'bg-mc-diamond/5 border-l-2 border-mc-diamond' : ''
                 }`}
               >
-                <div className="break-words flex-1">
-                  <span className="text-[10px] text-slate-600 mr-2 select-none">[{time}]</span>
+                <div className="break-words [overflow-wrap:anywhere] flex-1 min-w-0">
+                  <span className="text-[10px] text-slate-600 mr-1.5 sm:mr-2 select-none">[{time}]</span>
 
                   {msg.sender ? (
                     <>
@@ -265,14 +288,15 @@ export const LiveChat: React.FC<LiveChatProps> = ({
 
                 {/* 1-Click Copy Button */}
                 <button
+                  type="button"
                   onClick={() => copyMessage(msg.id, msg.text)}
-                  className="opacity-0 group-hover:opacity-100 transition-opacity text-slate-500 hover:text-slate-300 p-0.5 rounded cursor-pointer"
+                  className="opacity-60 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity text-slate-500 hover:text-slate-300 p-1 sm:p-0.5 rounded cursor-pointer shrink-0"
                   title="Copy message"
                 >
                   {copiedId === msg.id ? (
-                    <Check className="w-3 h-3 text-mc-green" />
+                    <Check className="w-3.5 h-3.5 sm:w-3 sm:h-3 text-mc-green" />
                   ) : (
-                    <Copy className="w-3 h-3" />
+                    <Copy className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                   )}
                 </button>
               </div>
@@ -284,8 +308,9 @@ export const LiveChat: React.FC<LiveChatProps> = ({
       {/* Floating "Scroll to latest" badge if user scrolled up */}
       {isScrolledUp && (
         <button
+          type="button"
           onClick={scrollToBottom}
-          className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-3 py-1 bg-mc-panel border border-mc-green/60 text-mc-green text-[10px] font-mono rounded-full shadow-xl hover:scale-105 transition-transform animate-bounce cursor-pointer"
+          className="absolute bottom-16 sm:bottom-14 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-3 py-1.5 sm:py-1 bg-mc-panel border border-mc-green/60 text-mc-green text-[10px] font-mono rounded-full shadow-xl hover:scale-105 transition-transform animate-bounce cursor-pointer whitespace-nowrap"
         >
           <ChevronDown className="w-3 h-3" />
           <span>New messages {unreadCount > 0 ? `(${unreadCount})` : ''}</span>
@@ -295,24 +320,26 @@ export const LiveChat: React.FC<LiveChatProps> = ({
       {/* Chat Input Box with History Hints */}
       <form
         onSubmit={handleSend}
-        className="p-2 border-t border-mc-border bg-[#14151b] flex items-center gap-2"
+        className="p-2 border-t border-mc-border bg-[#14151b] flex items-center gap-2 min-w-0"
       >
-        <div className="relative flex-1">
+        <div className="relative flex-1 min-w-0">
           <input
             ref={inputRef}
             type="text"
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Type message or command (Press ↑ for history)..."
-            className="w-full bg-[#0d0e12] border border-mc-border px-3 py-2 text-xs text-slate-100 rounded focus:border-mc-green focus:outline-none font-mono"
+            enterKeyHint="send"
+            autoComplete="off"
+            placeholder="Type message or command..."
+            className="w-full min-w-0 bg-[#0d0e12] border border-mc-border px-3 py-2.5 sm:py-2 text-base sm:text-xs text-slate-100 rounded focus:border-mc-green focus:outline-none font-mono"
           />
         </div>
         <button
           type="submit"
-          className="mc-btn-green py-2 px-3 flex items-center gap-1.5 cursor-pointer text-xs"
+          className="mc-btn-green py-2.5 sm:py-2 px-3.5 sm:px-3 flex items-center gap-1.5 cursor-pointer text-xs shrink-0"
         >
-          <Send className="w-3.5 h-3.5" />
+          <Send className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           <span className="hidden sm:inline">Send</span>
         </button>
       </form>

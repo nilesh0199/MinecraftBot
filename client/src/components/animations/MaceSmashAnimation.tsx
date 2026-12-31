@@ -263,7 +263,7 @@ export const MaceSmashAnimation: React.FC<MaceSmashAnimationProps> = ({
       {/* Main Canvas Animation Container */}
       <div 
         onClick={(e) => e.stopPropagation()} 
-        className="relative w-full max-w-xl h-96 mc-panel border-4 border-mc-border shadow-2xl flex flex-col items-center justify-between overflow-hidden bg-[#0c0d11]"
+        className="relative w-full max-w-xl h-80 sm:h-96 mc-panel border-4 border-mc-border shadow-2xl flex flex-col items-center justify-between overflow-hidden bg-[#0c0d11]"
       >
         {/* Particle Canvas */}
         <canvas ref={canvasRef} className="absolute inset-0 z-20 pointer-events-none" />
@@ -272,14 +272,14 @@ export const MaceSmashAnimation: React.FC<MaceSmashAnimationProps> = ({
         <button
           onClick={handleClose}
           title="Close (Esc)"
-          className="absolute top-3 right-3 z-40 w-7 h-7 bg-red-950/80 hover:bg-red-700 border-2 border-red-500/80 text-red-200 hover:text-white font-pixel text-xs flex items-center justify-center rounded shadow-lg transition-colors cursor-pointer"
+          className="absolute top-3 right-3 z-40 w-8 h-8 sm:w-7 sm:h-7 bg-red-950/80 hover:bg-red-700 border-2 border-red-500/80 text-red-200 hover:text-white font-pixel text-xs flex items-center justify-center rounded shadow-lg transition-colors cursor-pointer"
         >
           ✕
         </button>
 
         {/* Top Banner */}
-        <div className="relative z-30 pt-4 flex items-center gap-2">
-          <span className="text-mc-diamond font-pixel text-xs animate-pulse">
+        <div className="relative z-30 pt-4 px-10 text-center flex items-center justify-center gap-2">
+          <span className="text-mc-diamond font-pixel text-[10px] sm:text-xs leading-relaxed animate-pulse">
             ⚡ MINECRAFT 1.21 MACE SMASH ATTACK
           </span>
         </div>
@@ -348,8 +348,8 @@ export const MaceSmashAnimation: React.FC<MaceSmashAnimationProps> = ({
 
           {/* Critical Damage Float Text on Impact */}
           {phase === 'impact' && (
-            <div className="absolute top-16 font-pixel text-sm md:text-base text-yellow-300 drop-shadow-[0_2px_4px_rgba(0,0,0,1)] animate-bounce flex flex-col items-center">
-              <span className="text-mc-diamond text-xs">💥 WIND BURST III SMASH!</span>
+            <div className="absolute top-14 sm:top-16 px-4 text-center font-pixel text-xs sm:text-base text-yellow-300 drop-shadow-[0_2px_4px_rgba(0,0,0,1)] animate-bounce flex flex-col items-center">
+              <span className="text-mc-diamond text-[10px] sm:text-xs">💥 WIND BURST III SMASH!</span>
               <span className="text-red-400 mt-1">CRITICAL HIT: -48.5 DAMAGE</span>
             </div>
           )}

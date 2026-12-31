@@ -129,6 +129,48 @@ export const Dashboard: React.FC<DashboardProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Mobile virtual keyboard handler: keeps focused input visible & tracks visualViewport height
+  useEffect(() => {
+    let scrollTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scrollFocusedIntoView = () => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el) return;
+      const tag = el.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+        if (scrollTimer) clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(() => {
+          el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }, 120);
+      }
+    };
+
+    const handleViewportResize = () => {
+      const vv = window.visualViewport;
+      if (!vv) return;
+      document.documentElement.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
+      const keyboardOpen = window.innerHeight - vv.height > 120;
+      document.documentElement.classList.toggle('keyboard-open', keyboardOpen);
+      if (keyboardOpen) {
+        scrollFocusedIntoView();
+      }
+    };
+
+    const vv = window.visualViewport;
+    if (vv) {
+      document.documentElement.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
+      vv.addEventListener('resize', handleViewportResize);
+    }
+    window.addEventListener('focusin', scrollFocusedIntoView);
+
+    return () => {
+      if (scrollTimer) clearTimeout(scrollTimer);
+      if (vv) vv.removeEventListener('resize', handleViewportResize);
+      window.removeEventListener('focusin', scrollFocusedIntoView);
+      document.documentElement.classList.remove('keyboard-open');
+    };
+  }, []);
+
   // Initialize Socket.io connection (Zero-Auth public access)
   useEffect(() => {
     const s = io(BACKEND_URL, {
@@ -514,94 +556,130 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
     if (status === 'online') {
       return (
-        <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-emerald-950 text-emerald-400 border border-emerald-500/80 shadow-sm">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+        <span className="inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[9px] sm:text-xs font-mono font-bold bg-emerald-950 text-emerald-400 border border-emerald-500/80 shadow-sm whitespace-nowrap shrink-0">
+          <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-400 animate-pulse" />
           ONLINE
         </span>
       );
     }
     if (isNightSkip) {
       return (
-        <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-purple-950 text-purple-300 border border-purple-500/80 shadow-sm">
-          <span className="w-2 h-2 rounded-full bg-purple-400 animate-pulse" />
-          🌙 NIGHT SKIP
+        <span className="inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[9px] sm:text-xs font-mono font-bold bg-purple-950 text-purple-300 border border-purple-500/80 shadow-sm whitespace-nowrap shrink-0">
+          <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-purple-400 animate-pulse" />
+          <span className="hidden sm:inline">🌙 NIGHT SKIP</span>
+          <span className="sm:hidden">🌙 SKIP</span>
         </span>
       );
     }
     if (status === 'connecting') {
       return (
-        <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-amber-950 text-amber-300 border border-amber-500/80">
-          <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
-          CONNECTING
+        <span className="inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[9px] sm:text-xs font-mono font-bold bg-amber-950 text-amber-300 border border-amber-500/80 whitespace-nowrap shrink-0">
+          <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-amber-400 animate-ping" />
+          <span className="hidden sm:inline">CONNECTING</span>
+          <span className="sm:hidden">JOINING</span>
         </span>
       );
     }
     return (
-      <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono text-slate-400 bg-slate-900 border border-slate-700">
-        <span className="w-2 h-2 rounded-full bg-slate-500" />
+      <span className="inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[9px] sm:text-xs font-mono text-slate-400 bg-slate-900 border border-slate-700 whitespace-nowrap shrink-0">
+        <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-slate-500" />
         OFFLINE
       </span>
     );
   };
 
   return (
-    <div className="min-h-screen bg-[#0e0f13] text-slate-100 flex flex-col font-sans selection:bg-mc-green selection:text-black">
+    <div className="min-h-[100dvh] w-full max-w-full overflow-x-clip bg-[#0e0f13] text-slate-100 flex flex-col font-sans selection:bg-mc-green selection:text-black">
       {/* 1.21 Mace Smash Animation */}
       {showMaceSmash && (
         <MaceSmashAnimation onComplete={() => setShowMaceSmash(false)} />
       )}
 
-      {/* Top Header with Dual-Bot Tabs */}
-      <header className="border-b border-mc-border bg-[#14151b] px-3 sm:px-6 py-2.5 sticky top-0 z-30 shadow-md">
-        <div className="w-full max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      {/* Top Header with Dual-Bot Tabs (non-sticky on mobile so virtual keyboard always has full room) */}
+      <header className="border-b border-mc-border bg-[#14151b] px-2.5 sm:px-6 py-2 sm:py-2.5 pt-[max(0.5rem,env(safe-area-inset-top))] pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] relative sm:sticky sm:top-0 z-30 shadow-md w-full min-w-0">
+        <div className="w-full max-w-[1920px] mx-auto flex flex-col xl:flex-row xl:flex-wrap xl:items-center xl:justify-between gap-2.5 sm:gap-3 min-w-0">
           
-          {/* Logo & Dual Bot Tabs */}
-          <div className="flex items-center gap-3 sm:gap-6 flex-wrap">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 bg-[#252830] border border-mc-border flex items-center justify-center rounded">
-                <span className="text-base">🟩</span>
+          {/* Top Row on Mobile: Logo + Utility Controls; Dual Tabs Full-Width Below */}
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-4 xl:gap-6 min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 bg-[#252830] border border-mc-border flex items-center justify-center rounded shrink-0">
+                  <span className="text-base">🟩</span>
+                </div>
+                <div className="min-w-0">
+                  <h1 className="font-pixel text-[11px] sm:text-xs text-slate-100 flex items-center gap-1.5 whitespace-nowrap">
+                    CraftBot
+                    <span className="text-[9px] sm:text-[10px] font-mono text-mc-green bg-mc-green/10 px-1.5 py-0.5 rounded border border-mc-green/30">
+                      24/7 Dual
+                    </span>
+                  </h1>
+                </div>
               </div>
-              <div>
-                <h1 className="font-pixel text-xs text-slate-100 flex items-center gap-1.5">
-                  CraftBot
-                  <span className="text-[10px] font-mono text-mc-green bg-mc-green/10 px-1.5 py-0.2 rounded border border-mc-green/30">
-                    24/7 Dual
-                  </span>
-                </h1>
+
+              {/* Compact Mobile Utility Actions (Audio + Mace) */}
+              <div className="flex sm:hidden items-center gap-1.5 shrink-0">
+                <button
+                  onClick={toggleSound}
+                  className={`p-2 rounded border transition-colors cursor-pointer ${
+                    isMuted
+                      ? 'bg-slate-800 border-slate-700 text-slate-500'
+                      : 'bg-emerald-950/60 border-emerald-800 text-emerald-400'
+                  }`}
+                  title={isMuted ? 'Sound FX Muted (Click to enable)' : 'Sound FX Active (Click to mute)'}
+                >
+                  {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                </button>
+                <button
+                  onClick={() => {
+                    sounds.playClick();
+                    setShowMaceSmash(true);
+                    onTriggerMace?.();
+                  }}
+                  className="p-2 text-[11px] font-pixel bg-[#1c1e26] hover:bg-[#252833] border border-mc-diamond/50 text-mc-diamond rounded shadow-sm transition-all cursor-pointer"
+                  title="Trigger 1.21 Mace Smash"
+                >
+                  <Zap className="w-4 h-4 fill-current" />
+                </button>
               </div>
             </div>
 
             {/* TWO LARGE HIGH-VISIBILITY SIMULTANEOUS BOT TABS */}
-            <div className="flex items-center bg-[#090a0e] p-1.5 rounded-xl border-2 border-mc-border gap-2 shadow-2xl">
+            <div className="grid grid-cols-2 sm:flex items-stretch sm:items-center bg-[#090a0e] p-1 sm:p-1.5 rounded-xl border-2 border-mc-border gap-1.5 sm:gap-2 shadow-2xl w-full sm:w-auto min-w-0">
               {/* Tab: Bot 1 */}
               <button
                 onClick={() => {
                   sounds.playClick();
                   setActiveSlot('bot_1');
                 }}
-                className={`relative flex items-center gap-3 px-4 sm:px-5 py-2 sm:py-2.5 rounded-lg transition-all cursor-pointer font-sans ${
+                className={`relative flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 px-2.5 sm:px-5 py-2 sm:py-2.5 rounded-lg transition-all cursor-pointer font-sans min-w-0 w-full sm:w-auto ${
                   activeSlot === 'bot_1'
-                    ? 'bg-gradient-to-r from-cyan-950/90 via-[#192231] to-[#141d2b] text-white border-2 border-cyan-400 shadow-lg shadow-cyan-950/60 ring-2 ring-cyan-400/30'
+                    ? 'bg-gradient-to-r from-cyan-950/90 via-[#192231] to-[#141d2b] text-white border-2 border-cyan-400 shadow-lg shadow-cyan-950/60 ring-1 sm:ring-2 ring-cyan-400/30'
                     : 'bg-[#12141c]/80 text-slate-400 hover:text-slate-100 hover:bg-[#181a24] border-2 border-slate-800 hover:border-slate-700'
                 }`}
               >
-                <div className={`p-1.5 rounded-md border ${activeSlot === 'bot_1' ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-300' : 'bg-slate-800/60 border-slate-700 text-slate-500'}`}>
-                  <BotIcon className="w-5 h-5" />
+                <div className="flex items-center justify-between gap-1.5 w-full sm:w-auto min-w-0">
+                  <div className={`p-1 sm:p-1.5 rounded-md border shrink-0 ${activeSlot === 'bot_1' ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-300' : 'bg-slate-800/60 border-slate-700 text-slate-500'}`}>
+                    <BotIcon className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </div>
+                  <div className="sm:hidden">
+                    {renderTabBadge('bot_1')}
+                  </div>
                 </div>
-                <div className="text-left">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-pixel uppercase tracking-wider text-slate-400">Slot 1</span>
+                <div className="text-left min-w-0 w-full sm:w-auto">
+                  <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                    <span className="text-[9px] sm:text-[11px] font-pixel uppercase tracking-wider text-slate-400 whitespace-nowrap">Slot 1</span>
                     {activeSlot === 'bot_1' && (
-                      <span className="text-[9px] font-mono font-bold bg-cyan-400 text-black px-1.5 py-0.2 rounded font-black tracking-wider">
-                        ACTIVE TAB
+                      <span className="text-[8px] sm:text-[9px] font-mono bg-cyan-400 text-black px-1 sm:px-1.5 py-0.5 rounded font-black tracking-wider whitespace-nowrap">
+                        <span className="sm:hidden">ACTIVE</span>
+                        <span className="hidden sm:inline">ACTIVE TAB</span>
                       </span>
                     )}
                   </div>
-                  <div className="text-sm sm:text-base font-bold text-white tracking-tight flex items-center gap-2">
-                    <span>{slots.bot_1.botState.username || 'Bot 1'}</span>
+                  <div className="text-xs sm:text-base font-bold text-white tracking-tight truncate">
+                    {slots.bot_1.botState.username || 'Bot 1'}
                   </div>
                 </div>
-                <div className="ml-1 sm:ml-2">
+                <div className="hidden sm:block ml-1 sm:ml-2 shrink-0">
                   {renderTabBadge('bot_1')}
                 </div>
               </button>
@@ -612,29 +690,35 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   sounds.playClick();
                   setActiveSlot('bot_2');
                 }}
-                className={`relative flex items-center gap-3 px-4 sm:px-5 py-2 sm:py-2.5 rounded-lg transition-all cursor-pointer font-sans ${
+                className={`relative flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 px-2.5 sm:px-5 py-2 sm:py-2.5 rounded-lg transition-all cursor-pointer font-sans min-w-0 w-full sm:w-auto ${
                   activeSlot === 'bot_2'
-                    ? 'bg-gradient-to-r from-cyan-950/90 via-[#192231] to-[#141d2b] text-white border-2 border-cyan-400 shadow-lg shadow-cyan-950/60 ring-2 ring-cyan-400/30'
+                    ? 'bg-gradient-to-r from-cyan-950/90 via-[#192231] to-[#141d2b] text-white border-2 border-cyan-400 shadow-lg shadow-cyan-950/60 ring-1 sm:ring-2 ring-cyan-400/30'
                     : 'bg-[#12141c]/80 text-slate-400 hover:text-slate-100 hover:bg-[#181a24] border-2 border-slate-800 hover:border-slate-700'
                 }`}
               >
-                <div className={`p-1.5 rounded-md border ${activeSlot === 'bot_2' ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-300' : 'bg-slate-800/60 border-slate-700 text-slate-500'}`}>
-                  <BotIcon className="w-5 h-5" />
+                <div className="flex items-center justify-between gap-1.5 w-full sm:w-auto min-w-0">
+                  <div className={`p-1 sm:p-1.5 rounded-md border shrink-0 ${activeSlot === 'bot_2' ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-300' : 'bg-slate-800/60 border-slate-700 text-slate-500'}`}>
+                    <BotIcon className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </div>
+                  <div className="sm:hidden">
+                    {renderTabBadge('bot_2')}
+                  </div>
                 </div>
-                <div className="text-left">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-pixel uppercase tracking-wider text-slate-400">Slot 2</span>
+                <div className="text-left min-w-0 w-full sm:w-auto">
+                  <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                    <span className="text-[9px] sm:text-[11px] font-pixel uppercase tracking-wider text-slate-400 whitespace-nowrap">Slot 2</span>
                     {activeSlot === 'bot_2' && (
-                      <span className="text-[9px] font-mono font-bold bg-cyan-400 text-black px-1.5 py-0.2 rounded font-black tracking-wider">
-                        ACTIVE TAB
+                      <span className="text-[8px] sm:text-[9px] font-mono bg-cyan-400 text-black px-1 sm:px-1.5 py-0.5 rounded font-black tracking-wider whitespace-nowrap">
+                        <span className="sm:hidden">ACTIVE</span>
+                        <span className="hidden sm:inline">ACTIVE TAB</span>
                       </span>
                     )}
                   </div>
-                  <div className="text-sm sm:text-base font-bold text-white tracking-tight flex items-center gap-2">
-                    <span>{slots.bot_2.botState.username || 'Bot 2'}</span>
+                  <div className="text-xs sm:text-base font-bold text-white tracking-tight truncate">
+                    {slots.bot_2.botState.username || 'Bot 2'}
                   </div>
                 </div>
-                <div className="ml-1 sm:ml-2">
+                <div className="hidden sm:block ml-1 sm:ml-2 shrink-0">
                   {renderTabBadge('bot_2')}
                 </div>
               </button>
@@ -642,11 +726,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
 
           {/* Right Header Controls: Audio, Mace Trigger, Authorized Controller */}
-          <div className="flex items-center gap-2.5 flex-wrap">
-            {/* Audio Toggle */}
+          <div className="flex items-center justify-between sm:justify-start gap-2 flex-wrap min-w-0">
+            {/* Desktop/Tablet Audio Toggle */}
             <button
               onClick={toggleSound}
-              className={`p-1.5 rounded border transition-colors cursor-pointer ${
+              className={`hidden sm:flex p-1.5 rounded border transition-colors cursor-pointer ${
                 isMuted
                   ? 'bg-slate-800 border-slate-700 text-slate-500'
                   : 'bg-emerald-950/60 border-emerald-800 text-emerald-400'
@@ -656,39 +740,40 @@ export const Dashboard: React.FC<DashboardProps> = ({
               {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
             </button>
 
-            {/* Interactive Mace Smash Trigger */}
+            {/* Desktop/Tablet Interactive Mace Smash Trigger */}
             <button
               onClick={() => {
                 sounds.playClick();
                 setShowMaceSmash(true);
                 onTriggerMace?.();
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-pixel bg-[#1c1e26] hover:bg-[#252833] border border-mc-diamond/50 text-mc-diamond rounded shadow-sm transition-all cursor-pointer"
+              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-pixel bg-[#1c1e26] hover:bg-[#252833] border border-mc-diamond/50 text-mc-diamond rounded shadow-sm transition-all cursor-pointer"
             >
               <Zap className="w-3 h-3 fill-current" />
-              <span className="hidden sm:inline">1.21 Mace Hit</span>
+              <span>1.21 Mace Hit</span>
             </button>
 
             {/* Authorized Controller (Owner IGN) */}
-            <div className="flex items-center gap-2 text-xs font-mono text-slate-300 bg-[#101115] px-3 py-1.5 border border-mc-border rounded">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-mono text-slate-300 bg-[#101115] px-2.5 sm:px-3 py-1.5 border border-mc-border rounded min-w-0 max-w-full">
               <span className="text-slate-500 hidden md:inline">Controller:</span>
               {isEditingOwner ? (
-                <form onSubmit={handleSaveOwnerIgn} className="flex items-center gap-1.5">
+                <form onSubmit={handleSaveOwnerIgn} className="flex items-center gap-1.5 min-w-0">
                   <input
                     type="text"
                     value={ownerInput}
                     onChange={(e) => setOwnerInput(e.target.value)}
                     maxLength={16}
                     autoFocus
-                    className="w-24 px-1.5 py-0.5 bg-black border border-cyan-500 text-cyan-300 rounded font-mono text-xs outline-none"
+                    className="w-28 sm:w-24 min-w-0 px-2 py-1 sm:py-0.5 bg-black border border-cyan-500 text-cyan-300 rounded font-mono text-base sm:text-xs outline-none"
                   />
-                  <button type="submit" className="text-mc-green hover:underline text-[11px]">Save</button>
-                  <button type="button" onClick={() => setIsEditingOwner(false)} className="text-slate-500 hover:text-slate-300 text-[11px]">✕</button>
+                  <button type="submit" className="text-mc-green hover:underline text-xs px-1 py-0.5 shrink-0">Save</button>
+                  <button type="button" onClick={() => setIsEditingOwner(false)} className="text-slate-500 hover:text-slate-300 text-xs px-1 py-0.5 shrink-0">✕</button>
                 </form>
               ) : (
-                <div className="flex items-center gap-1.5">
-                  <span className="text-mc-diamond flex items-center gap-1 font-bold">
-                    <Shield className="w-3 h-3 text-mc-diamond" /> {userProfile.ownerIgn || 'Player'}
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-mc-diamond flex items-center gap-1 font-bold truncate">
+                    <Shield className="w-3 h-3 text-mc-diamond shrink-0" />
+                    <span className="truncate max-w-[140px] sm:max-w-none">{userProfile.ownerIgn || 'Player'}</span>
                   </span>
                   <button
                     onClick={() => {
@@ -697,9 +782,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       setIsEditingOwner(true);
                     }}
                     title="Change Authorized In-Game Controller IGN"
-                    className="text-slate-400 hover:text-slate-200 cursor-pointer p-0.5"
+                    className="text-slate-400 hover:text-slate-200 cursor-pointer p-1 shrink-0"
                   >
-                    <Settings className="w-3 h-3" />
+                    <Settings className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                   </button>
                 </div>
               )}
@@ -709,10 +794,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
             {currentSlot.botState.status !== 'offline' && (
               <button
                 onClick={handleDisconnectBot}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-pixel bg-amber-950/50 hover:bg-amber-900/80 border border-amber-600/70 text-amber-300 hover:text-amber-200 rounded shadow-sm transition-all cursor-pointer"
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[10px] sm:text-xs font-pixel bg-amber-950/50 hover:bg-amber-900/80 border border-amber-600/70 text-amber-300 hover:text-amber-200 rounded shadow-sm transition-all cursor-pointer shrink-0"
                 title={`Disconnect ${currentSlot.botState.username} and return to launcher`}
               >
-                <RefreshCw className="w-3 h-3 text-amber-400" />
+                <RefreshCw className="w-3 h-3 text-amber-400 shrink-0" />
                 <span>Switch / Stop</span>
               </button>
             )}
@@ -721,13 +806,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
       </header>
 
       {/* Main Content Area for the Selected Bot Slot */}
-      <main className="flex-1 w-full max-w-[1920px] mx-auto p-3 sm:p-6 space-y-5">
+      <main className="flex-1 w-full max-w-[1920px] mx-auto p-2.5 sm:p-6 pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-4 sm:space-y-5 min-w-0 overflow-x-clip">
         {currentSlot.botState.status === 'offline' ? (
           /* Current Slot is Offline -> Render Bot Launcher */
-          <div className="max-w-xl mx-auto pt-6">
-            <div className="mb-3 flex items-center justify-between text-xs font-mono text-slate-400 px-1">
+          <div className="max-w-xl mx-auto pt-2 sm:pt-6 min-w-0">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs font-mono text-slate-400 px-1">
               <span>Configuring: <strong className="text-cyan-400">{activeSlot === 'bot_1' ? 'Slot 1 (Bot 1)' : 'Slot 2 (Bot 2)'}</strong></span>
-              <span>24/7 Keep-Alive via UptimeRobot</span>
+              <span className="text-slate-500">24/7 Background Daemon</span>
             </div>
             <BotLauncher
               recentBotNames={userProfile.recentBotNames || []}
@@ -775,7 +860,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             />
 
             {/* Split View: Live Chat & Inventory */}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6 items-start min-w-0">
               {/* Left Column: Live In-Game Chat */}
               <LiveChat
                 messages={currentSlot.chatMessages}

@@ -146,21 +146,21 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       >
         {/* Slot index overlay badge */}
         {isHotbar && (
-          <span className="absolute top-0.5 left-1 font-pixel text-[8px] text-slate-500 select-none">
+          <span className="absolute top-0.5 left-0.5 sm:left-1 font-pixel text-[6px] sm:text-[8px] text-slate-500 select-none leading-none">
             {slotNumber - 35}
           </span>
         )}
 
         {item && meta ? (
-          <div className="relative w-full h-full flex items-center justify-center p-1">
+          <div className="relative w-full h-full flex items-center justify-center p-0.5 sm:p-1">
             {/* Authentic Pixel Graphic Icon */}
-            <span className="text-xl select-none filter drop-shadow-[0_2px_3px_rgba(0,0,0,0.8)] transition-transform group-hover:scale-115">
+            <span className="text-base sm:text-xl leading-none select-none filter drop-shadow-[0_2px_3px_rgba(0,0,0,0.8)] transition-transform group-hover:scale-115">
               {meta.icon}
             </span>
 
             {/* Stack Count in Bottom Right (Minecraft authentic white font with shadow) */}
             {item.count > 1 && (
-              <span className="absolute bottom-0.5 right-1 font-pixel text-[10px] text-white drop-shadow-[0_1.5px_1px_rgba(0,0,0,1)] select-none">
+              <span className="absolute bottom-0.5 right-0.5 sm:right-1 font-pixel text-[8px] sm:text-[10px] leading-none text-white drop-shadow-[0_1.5px_1px_rgba(0,0,0,1)] select-none">
                 {item.count}
               </span>
             )}
@@ -186,13 +186,13 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   };
 
   return (
-    <div className="mc-panel p-4 border border-mc-border shadow-lg">
-      <div className="flex items-center justify-between border-b border-mc-border pb-3 mb-3">
-        <div className="flex items-center gap-2">
-          <Package className="w-4 h-4 text-mc-diamond" />
-          <h4 className="font-pixel text-xs text-slate-100">Live Inventory</h4>
-          <span className="text-[10px] font-mono text-slate-400">
-            ({items.length}/36 slots used)
+    <div className="mc-panel p-3 sm:p-4 border border-mc-border shadow-lg min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mc-border pb-3 mb-3 min-w-0">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+          <Package className="w-4 h-4 text-mc-diamond shrink-0" />
+          <h4 className="font-pixel text-[11px] sm:text-xs text-slate-100">Live Inventory</h4>
+          <span className="text-[10px] font-mono text-slate-400 whitespace-nowrap">
+            ({items.length}/36 slots)
           </span>
         </div>
 
@@ -201,7 +201,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             sounds.playPop();
             onTossAll();
           }}
-          className="text-[10px] font-mono text-red-400 hover:text-red-300 bg-red-950/40 hover:bg-red-950/80 px-2.5 py-1 border border-red-900 rounded flex items-center gap-1 transition-colors cursor-pointer"
+          className="text-[10px] font-mono text-red-400 hover:text-red-300 bg-red-950/40 hover:bg-red-950/80 px-2.5 py-1.5 sm:py-1 border border-red-900 rounded flex items-center gap-1 transition-colors cursor-pointer shrink-0"
         >
           <Trash2 className="w-3 h-3" />
           <span>Drop All Items</span>
@@ -210,17 +210,17 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
       {/* Quick Vitals in Numbers directly visible beside Inventory without scrolling */}
       {botState && (
-        <div className="mb-4 bg-[#111217] border-2 border-mc-border p-2.5 rounded shadow-inner flex flex-wrap items-center justify-between gap-2.5 text-xs font-mono">
+        <div className="mb-4 bg-[#111217] border-2 border-mc-border p-2 sm:p-2.5 rounded shadow-inner grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-between gap-2 sm:gap-2.5 text-xs font-mono min-w-0">
           {/* Health in Numbers */}
-          <div className="flex items-center gap-2 bg-[#1b1417] px-3 py-1.5 rounded border border-red-900/60 shadow-sm flex-1 min-w-[130px]">
-            <span className="text-red-500 text-sm animate-pulse">❤️</span>
-            <div className="flex flex-col">
+          <div className="flex items-center gap-1.5 sm:gap-2 bg-[#1b1417] px-2 sm:px-3 py-1.5 rounded border border-red-900/60 shadow-sm sm:flex-1 sm:min-w-[130px] min-w-0">
+            <span className="text-red-500 text-sm animate-pulse shrink-0">❤️</span>
+            <div className="flex flex-col shrink-0">
               <span className="text-[8px] font-pixel text-red-400 uppercase">HP</span>
-              <span className="font-pixel text-[11px] text-white">
-                <strong className="text-red-400">{Math.round(botState.health)}</strong> / 20
+              <span className="font-pixel text-[10px] sm:text-[11px] text-white whitespace-nowrap">
+                <strong className="text-red-400">{Math.round(botState.health)}</strong>/20
               </span>
             </div>
-            <div className="flex-1 h-2 bg-black/60 rounded overflow-hidden border border-red-900/40 ml-1">
+            <div className="flex-1 min-w-[24px] h-2 bg-black/60 rounded overflow-hidden border border-red-900/40 ml-0.5 sm:ml-1">
               <div 
                 className="h-full bg-red-500 transition-all duration-300"
                 style={{ width: `${Math.max(0, Math.min(100, (botState.health / 20) * 100))}%` }}
@@ -229,15 +229,15 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           </div>
 
           {/* Food in Numbers */}
-          <div className="flex items-center gap-2 bg-[#1b1712] px-3 py-1.5 rounded border border-amber-900/60 shadow-sm flex-1 min-w-[130px]">
-            <span className="text-amber-500 text-sm">🍗</span>
-            <div className="flex flex-col">
+          <div className="flex items-center gap-1.5 sm:gap-2 bg-[#1b1712] px-2 sm:px-3 py-1.5 rounded border border-amber-900/60 shadow-sm sm:flex-1 sm:min-w-[130px] min-w-0">
+            <span className="text-amber-500 text-sm shrink-0">🍗</span>
+            <div className="flex flex-col shrink-0">
               <span className="text-[8px] font-pixel text-amber-400 uppercase">Food</span>
-              <span className="font-pixel text-[11px] text-white">
-                <strong className="text-amber-400">{Math.round(botState.food)}</strong> / 20
+              <span className="font-pixel text-[10px] sm:text-[11px] text-white whitespace-nowrap">
+                <strong className="text-amber-400">{Math.round(botState.food)}</strong>/20
               </span>
             </div>
-            <div className="flex-1 h-2 bg-black/60 rounded overflow-hidden border border-amber-900/40 ml-1">
+            <div className="flex-1 min-w-[24px] h-2 bg-black/60 rounded overflow-hidden border border-amber-900/40 ml-0.5 sm:ml-1">
               <div 
                 className="h-full bg-amber-500 transition-all duration-300"
                 style={{ width: `${Math.max(0, Math.min(100, (botState.food / 20) * 100))}%` }}
@@ -246,11 +246,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           </div>
 
           {/* Coordinates */}
-          <div className="flex items-center gap-2 bg-[#131620] px-3 py-1.5 rounded border border-cyan-900/60 shadow-sm">
-            <span className="text-mc-diamond text-sm">🧭</span>
-            <div className="flex flex-col">
+          <div className="col-span-2 sm:col-span-1 flex items-center gap-2 bg-[#131620] px-2.5 sm:px-3 py-1.5 rounded border border-cyan-900/60 shadow-sm min-w-0">
+            <span className="text-mc-diamond text-sm shrink-0">🧭</span>
+            <div className="flex flex-col min-w-0">
               <span className="text-[8px] font-pixel text-cyan-400 uppercase">Coords</span>
-              <span className="font-mono text-[11px] text-slate-200">
+              <span className="font-mono text-[11px] text-slate-200 break-words">
                 X: <strong>{Math.round(botState.position.x)}</strong> Y: <strong>{Math.round(botState.position.y)}</strong> Z: <strong>{Math.round(botState.position.z)}</strong>
               </span>
             </div>
@@ -258,24 +258,24 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         </div>
       )}
 
-      <div className="flex flex-col items-center">
+      <div className="flex flex-col items-center w-full min-w-0">
         {/* Main Inventory: 3 Rows of 9 (Slots 9 to 35) */}
-        <div className="mb-3">
+        <div className="mb-3 w-full max-w-[492px] min-w-0">
           <div className="text-[10px] font-mono uppercase text-slate-400 mb-1.5 text-center flex items-center justify-center gap-2">
             <span>Main Inventory (3x9)</span>
           </div>
-          <div className="grid grid-cols-9 gap-1.5 p-2 bg-[#101115] border border-mc-border rounded shadow-inner">
+          <div className="grid grid-cols-9 gap-1 sm:gap-1.5 p-1.5 sm:p-2 bg-[#101115] border border-mc-border rounded shadow-inner w-full">
             {Array.from({ length: 27 }, (_, i) => renderSlot(9 + i))}
           </div>
         </div>
 
         {/* Hotbar: 1 Row of 9 (Slots 36 to 44) */}
-        <div>
-          <div className="text-[10px] font-mono uppercase text-mc-green mb-1.5 text-center flex items-center justify-center gap-2">
+        <div className="w-full max-w-[492px] min-w-0">
+          <div className="text-[10px] font-mono uppercase text-mc-green mb-1.5 text-center flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
             <span>Hotbar (Keys 1 - 9)</span>
-            <span className="text-[9px] text-slate-500 font-normal lowercase">(active slot equipped)</span>
+            <span className="text-[9px] text-slate-500 font-normal lowercase">(tap to equip)</span>
           </div>
-          <div className="grid grid-cols-9 gap-1.5 p-2 bg-[#121319] border-2 border-mc-border-light rounded shadow-inner">
+          <div className="grid grid-cols-9 gap-1 sm:gap-1.5 p-1.5 sm:p-2 bg-[#121319] border-2 border-mc-border-light rounded shadow-inner w-full">
             {Array.from({ length: 9 }, (_, i) => renderSlot(36 + i, true))}
           </div>
         </div>
@@ -296,20 +296,20 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           : null;
 
         return (
-          <div className="mt-4 p-4 bg-[#111217] border-2 border-mc-border-light rounded-lg shadow-2xl animate-in fade-in duration-150">
+          <div className="mt-4 p-3 sm:p-4 bg-[#111217] border-2 border-mc-border-light rounded-lg shadow-2xl animate-in fade-in duration-150 min-w-0">
             {/* Header: Item Identity & Durability */}
-            <div className="flex items-start justify-between gap-3 pb-3 border-b border-mc-border/60">
-              <div className="flex items-center gap-3">
+            <div className="flex items-start justify-between gap-2.5 sm:gap-3 pb-3 border-b border-mc-border/60 min-w-0">
+              <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                 <div 
-                  className="w-12 h-12 rounded bg-[#181920] border-2 flex items-center justify-center text-3xl shadow-inner select-none"
+                  className="w-11 h-11 sm:w-12 sm:h-12 shrink-0 rounded bg-[#181920] border-2 flex items-center justify-center text-2xl sm:text-3xl shadow-inner select-none"
                   style={{ borderColor: meta.rarityColor }}
                 >
                   {meta.icon}
                 </div>
-                <div>
-                  <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
                     <span 
-                      className="text-sm font-pixel font-bold drop-shadow-sm"
+                      className="text-xs sm:text-sm font-pixel font-bold drop-shadow-sm break-words"
                       style={{ color: meta.rarityColor }}
                     >
                       {selectedItem.displayName}
@@ -329,16 +329,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 mt-1 text-[11px] font-mono text-slate-400">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1 text-[11px] font-mono text-slate-400">
                     <span>Count: <strong className="text-white">{selectedItem.count}</strong></span>
-                    <span>•</span>
+                    <span className="hidden sm:inline">•</span>
                     <span>
-                      Location: <strong className="text-slate-200">
-                        {isHotbar ? `Hotbar Slot ${selectedItem.slot - 35}` : `Slot #${selectedItem.slot}`}
+                      Slot: <strong className="text-slate-200">
+                        {isHotbar ? `Hotbar ${selectedItem.slot - 35}` : `#${selectedItem.slot}`}
                       </strong>
                     </span>
-                    <span>•</span>
-                    <span className="text-slate-500">{selectedItem.name}</span>
+                    <span className="hidden sm:inline">•</span>
+                    <span className="text-slate-500 break-all">{selectedItem.name}</span>
                   </div>
 
                   {/* Durability Bar if applicable */}
@@ -388,7 +388,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       onTossItem(selectedItem.slot, 1);
                       if (selectedItem.count <= 1) setSelectedItem(null);
                     }}
-                    className="px-2.5 py-1.5 text-xs font-mono bg-[#222430] hover:bg-red-950/40 hover:border-red-700 border border-mc-border rounded text-slate-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                    className={`px-2.5 py-2 sm:py-1.5 text-xs font-mono bg-[#222430] hover:bg-red-950/40 hover:border-red-700 border border-mc-border rounded text-slate-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors ${
+                      selectedItem.count <= 1 ? 'col-span-2' : ''
+                    }`}
                   >
                     <ArrowUpRight className="w-3.5 h-3.5 text-amber-400" />
                     <span>Drop 1</span>
@@ -401,7 +403,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         const half = Math.floor(selectedItem.count / 2);
                         onTossItem(selectedItem.slot, half);
                       }}
-                      className="px-2.5 py-1.5 text-xs font-mono bg-[#222430] hover:bg-red-950/40 hover:border-red-700 border border-mc-border rounded text-slate-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                      className="px-2.5 py-2 sm:py-1.5 text-xs font-mono bg-[#222430] hover:bg-red-950/40 hover:border-red-700 border border-mc-border rounded text-slate-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <ArrowUpRight className="w-3.5 h-3.5 text-amber-400" />
                       <span>Drop Half ({Math.floor(selectedItem.count / 2)})</span>
@@ -513,13 +515,13 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             </div>
 
             {/* Quick Move to Hotbar (Slots 1 to 9) */}
-            <div className="mt-3 pt-2.5 border-t border-mc-border/60 flex flex-wrap items-center justify-between gap-2">
+            <div className="mt-3 pt-2.5 border-t border-mc-border/60 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 min-w-0">
               <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-300">
-                <ArrowRightLeft className="w-3.5 h-3.5 text-mc-green" />
+                <ArrowRightLeft className="w-3.5 h-3.5 text-mc-green shrink-0" />
                 <span>Move to Hotbar:</span>
               </div>
 
-              <div className="flex items-center gap-1">
+              <div className="grid grid-cols-9 gap-1 w-full sm:w-auto">
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => {
                   const targetSlot = 35 + num;
                   const isCurrent = selectedItem.slot === targetSlot;
@@ -534,7 +536,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         }
                       }}
                       disabled={isCurrent}
-                      className={`w-7 h-7 text-xs font-pixel rounded border transition-all cursor-pointer flex items-center justify-center ${
+                      className={`h-8 w-full sm:w-7 sm:h-7 text-[10px] sm:text-xs font-pixel rounded border transition-all cursor-pointer flex items-center justify-center ${
                         isCurrent
                           ? 'bg-mc-green text-black border-mc-green font-bold cursor-default'
                           : 'bg-[#1b1c24] hover:bg-mc-green/20 hover:border-mc-green text-slate-200 border-mc-border'

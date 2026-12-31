@@ -13,7 +13,7 @@ export const MinecraftTooltip: React.FC<MinecraftTooltipProps> = ({ item }) => {
   const currentDurability = Math.max(0, maxDurability - durabilityUsed);
 
   return (
-    <div className="pointer-events-none absolute z-50 bottom-full left-1/2 -translate-x-1/2 mb-2 w-max max-w-xs px-3 py-2 text-left font-mono rounded shadow-2xl border-2 border-[#2b0c59] bg-[#100010]/95 backdrop-blur-sm select-none">
+    <div className="hidden sm:block pointer-events-none absolute z-50 bottom-full left-1/2 -translate-x-1/2 mb-2 w-max max-w-xs px-3 py-2 text-left font-mono rounded shadow-2xl border-2 border-[#2b0c59] bg-[#100010]/95 backdrop-blur-sm select-none">
       {/* Inner highlight border matching authentic Minecraft tooltips */}
       <div className="absolute inset-0.5 border border-[#5000ff]/30 pointer-events-none rounded-sm" />
 

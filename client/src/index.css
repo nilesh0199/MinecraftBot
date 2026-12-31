@@ -3,15 +3,38 @@
 @tailwind utilities;
 
 @layer base {
+  html,
+  body,
+  #root {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  html {
+    scroll-padding-top: 1rem;
+    scroll-padding-bottom: 1.5rem;
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
     background-color: #0f1013;
     color: #e2e8f0;
+    min-height: 100dvh;
+    overscroll-behavior-x: none;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  label {
+    touch-action: manipulation;
   }
 
   /* Custom scrollbar matching Minecraft UI */
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
   }
   ::-webkit-scrollbar-track {
     background: #14151a;
@@ -42,11 +65,19 @@
 
   /* Minecraft Panel style */
   .mc-panel {
-    @apply bg-mc-panel border-2 border-mc-border shadow-mc-panel rounded-sm;
+    @apply bg-mc-panel border-2 border-mc-border shadow-mc-panel rounded-sm min-w-0 max-w-full;
   }
 
-  /* Minecraft Item Slot style */
+  /* Minecraft Item Slot style (fluid square on mobile so 9 columns never overflow, caps at 48px on desktop) */
   .mc-slot {
-    @apply w-12 h-12 bg-mc-slot border border-mc-border shadow-mc-slot flex items-center justify-center relative transition-colors duration-100 hover:border-mc-emerald hover:bg-[#1f2026];
+    @apply w-full aspect-square max-w-[48px] min-w-0 bg-mc-slot border border-mc-border shadow-mc-slot flex items-center justify-center relative transition-colors duration-100 hover:border-mc-emerald hover:bg-[#1f2026];
+  }
+}
+
+/* Keep chat input cleanly above soft keyboard even on older mobile WebViews */
+@media (max-width: 639px) {
+  html.keyboard-open .mobile-chat-panel {
+    height: min(420px, max(200px, calc(var(--vvh, 100dvh) - 24px)));
+    max-height: calc(var(--vvh, 100dvh) - 24px);
   }
 }
