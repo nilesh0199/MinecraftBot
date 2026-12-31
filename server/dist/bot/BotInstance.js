@@ -32,6 +32,7 @@ class BotInstance {
     spawnTime = 0;
     lastPlayerGreetingTime = 0;
     lastEmittedChatMessage = { text: '', time: 0 };
+    inventoryListenerAttached = false;
     trackedDoors = new Map();
     doorCooldowns = new Map();
     // Smart Reconnect & Offline Handling
@@ -69,6 +70,7 @@ class BotInstance {
      * Cleanly destroy previous bot instance
      */
     destroyBot() {
+        this.inventoryListenerAttached = false;
         if (this.inGameWatchdogInterval) {
             clearInterval(this.inGameWatchdogInterval);
             this.inGameWatchdogInterval = null;
@@ -349,8 +351,9 @@ class BotInstance {
                 this.startAutoAttack();
                 this.startAutoEatWatcher();
                 this.startStateBroadcasting();
-                // Broadcast initial states & hook inventory updates
-                if (this.bot && this.bot.inventory?.on) {
+                // Broadcast initial states & hook inventory updates (avoid duplicate listener)
+                if (!this.inventoryListenerAttached && this.bot && this.bot.inventory?.on) {
+                    this.inventoryListenerAttached = true;
                     this.bot.inventory.on('updateSlot', () => {
                         this.broadcastInventory();
                     });
@@ -442,7 +445,8 @@ class BotInstance {
             this.broadcastInventory();
         });
         // Inventory Updates (safely hook when inventory is ready or when windows open)
-        if (this.bot?.inventory?.on) {
+        if (!this.inventoryListenerAttached && this.bot?.inventory?.on) {
+            this.inventoryListenerAttached = true;
             this.bot.inventory.on('updateSlot', () => {
                 this.broadcastInventory();
             });
@@ -532,6 +536,13 @@ class BotInstance {
             this.handleAutoReconnect(humanError);
         });
     }
+    hasConnectedClients() {
+        const rooms = this.io?.sockets?.adapter?.rooms;
+        if (!rooms || typeof rooms.get !== 'function')
+            return true;
+        const room = rooms.get(this.userId);
+        return Boolean(room && room.size > 0);
+    }
     /**
      * Broadcast message to dashboard with deduplication protection
      */
@@ -542,6 +553,9 @@ class BotInstance {
             return;
         }
         this.lastEmittedChatMessage = { text, time: now };
+        // Skip payload allocation & socket emit when no UI browser is open (saves battery/CPU in background)
+        if (!this.hasConnectedClients())
+            return;
         this.io.to(this.userId).emit('chat-message', {
             slotId: this.userId,
             id: Math.random().toString(36).substring(2, 9),
@@ -1676,6 +1690,8 @@ class BotInstance {
         }
     }
     broadcastInventory() {
+        if (!this.hasConnectedClients())
+            return;
         const items = this.getInventory();
         this.io.to(this.userId).emit('inventory-update', { slotId: this.userId, items });
     }
@@ -1718,9 +1734,7 @@ class BotInstance {
             clearInterval(this.stateBroadcastInterval);
         this.stateBroadcastInterval = setInterval(() => {
             // Check if any browser client is connected to this bot's room
-            const room = this.io.sockets.adapter.rooms.get(this.userId);
-            const hasClients = room && room.size > 0;
-            if (hasClients) {
+            if (this.hasConnectedClients()) {
                 this.broadcastState();
                 if (this.disconnectTimerEnd) {
                     this.broadcastTimer();
@@ -1798,6 +1812,8 @@ class BotInstance {
         };
     }
     broadcastState() {
+        if (!this.hasConnectedClients())
+            return;
         const payload = this.getState();
         this.io.to(this.userId).emit('bot-state', payload);
     }

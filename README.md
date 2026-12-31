@@ -147,30 +147,43 @@ Detailed walkthrough in [**DEPLOY_RENDER.md**](./DEPLOY_RENDER.md).
 
 ---
 
-### Option 3: 24/7 on Android (Termux — Screen Off, Zero Electricity)
+### Option 3: 24/7 on Android / Termux (Redmi Note 8 — Low RAM, Screen Off)
 
-Turn any spare Android phone into a permanent 24/7 Minecraft bot host on your home Wi-Fi:
+Turn any spare Android phone into a 24/7 Minecraft bot host on your home Wi-Fi. Both `server/dist/` and `client/dist/` are prebuilt in this repo, so the phone never needs to compile TypeScript or Vite (and Termux never needs PM2):
 
-1. Install **Termux** (from F-Droid).
-2. Install Node.js and Git:
+1. Install **Termux** from **F-Droid** (do **not** use the outdated Play Store version).
+2. In Android Settings (on MIUI / Redmi Note 8):
+   * **Settings → Apps → Manage apps → Termux → Battery saver → No restrictions**
+   * **Settings → Apps → Manage apps → Termux → Autostart → ON**
+   * Open Termux once, open **Recents**, long-press Termux, and tap the **Lock icon** so MIUI won't kill it.
+3. Install Node.js LTS and Git inside Termux:
    ```bash
-   pkg update && pkg install -y nodejs git
+   pkg update -y && pkg upgrade -y
+   pkg install -y nodejs-lts git
    ```
-3. Enable background wake lock (prevents Android from sleeping when screen is off):
-   ```bash
-   termux-wake-lock
-   ```
-4. Set Termux battery usage to **"Unrestricted"** in Android Settings.
-5. Clone and start with PM2:
+4. Clone the repo and install **only** lightweight server runtime dependencies (auto-prunes ~390 MB of unused Bedrock data):
    ```bash
    git clone https://github.com/nilesh0199/MinecraftBot.git
    cd MinecraftBot
-   npm run build
-   npm install -g pm2
-   pm2 start index.js --name "craftbot"
-   pm2 save
+   npm --prefix server install --omit=dev
    ```
-6. Access the dashboard from your laptop's browser over home Wi-Fi at `http://<phone-ip>:3001`!
+5. Start CraftBot in the background (auto-acquires `termux-wake-lock`, caps Node heap at 256 MB, caps logs at 1 MB, auto-restarts on crash, and pauses UI broadcasting when no browser is open):
+   ```bash
+   bash scripts/phone.sh start
+   ```
+6. Open the printed URL **only when you need the dashboard**:
+   * On the phone: `http://127.0.0.1:3001`
+   * On your laptop (same Wi-Fi): `http://<phone-ip>:3001`
+   * Configure and start your bot, then **close the browser and turn off the screen** — the bot keeps running 24/7 in the background and automatically rejoins if restarted (`server/data/bot-slots.json`).
+7. Handy management commands:
+   ```bash
+   bash scripts/phone.sh status   # Check status, RAM, and UI URLs
+   bash scripts/phone.sh logs     # View recent logs (add -f to follow)
+   bash scripts/phone.sh restart  # Restart background bot daemon
+   bash scripts/phone.sh stop     # Cleanly disconnect bot & release wake lock
+   ```
+
+> **Old/Weak Battery Safety:** Keep the phone in a cool, ventilated spot (case off), turn brightness all the way down, enable Airplane Mode + Wi-Fi only, and check the battery occasionally for overheating or swelling. A 5V/1A charger or smart plug keeping charge between ~20%–80% reduces stress on a worn battery.
 
 ---
 

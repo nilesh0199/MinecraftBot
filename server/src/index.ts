@@ -1,6 +1,7 @@
 import express from 'express';
 import http from 'http';
 import net from 'net';
+import os from 'os';
 import { Server as SocketServer } from 'socket.io';
 import cors from 'cors';
 import path from 'path';
@@ -11,9 +12,17 @@ import { SlotId } from './storage/slotStorage';
 
 dotenv.config();
 
+const isTermuxOrAndroid =
+  process.platform === 'android' ||
+  Boolean(process.env.TERMUX_VERSION) ||
+  Boolean(process.env.ANDROID_ROOT) ||
+  Boolean(process.env.PREFIX && process.env.PREFIX.includes('com.termux'));
+
 const app = express();
 const server = http.createServer(app);
-const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : (process.platform === 'win32' ? 3001 : 80);
+const PORT = process.env.PORT
+  ? parseInt(process.env.PORT, 10)
+  : (process.platform === 'win32' || isTermuxOrAndroid ? 3001 : 80);
 const rateLimiter = new RateLimiter();
 
 // 1. Disable identifying Express headers
@@ -36,7 +45,7 @@ app.use((req, res, next) => {
     [
       "default-src 'self'",
       "script-src 'self' 'unsafe-inline'",
-      "connect-src 'self' wss: https: http://localhost:* ws://localhost:*",
+      "connect-src 'self' ws: wss: https: http://localhost:* ws://localhost:*",
       "img-src 'self' data: https: blob:",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
@@ -518,21 +527,52 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
   });
 });
 
+const getLanUrls = (port: number): string[] => {
+  const urls: string[] = [];
+  try {
+    const nets = os.networkInterfaces();
+    for (const iface of Object.values(nets)) {
+      if (!iface) continue;
+      for (const addr of iface) {
+        const isIPv4 = addr.family === 'IPv4' || (addr.family as any) === 4;
+        if (isIPv4 && !addr.internal) {
+          urls.push(`http://${addr.address}:${port}`);
+        }
+      }
+    }
+  } catch {
+    // Restricted Android network interface listing; localhost URL is still valid
+  }
+  return urls;
+};
+
+let fallbackAttempted = false;
+
 server.on('error', (err: any) => {
-  if (err.code === 'EACCES' && PORT === 80) {
+  if (err.code === 'EACCES' && PORT === 80 && !fallbackAttempted) {
+    fallbackAttempted = true;
     console.warn(`[CraftBot] Port 80 permission denied, falling back to 3001...`);
-    server.listen(3001);
+    server.listen(3001, '0.0.0.0');
   } else {
     console.error(`[CraftBot] Server error:`, err);
   }
 });
 
 server.listen(PORT, '0.0.0.0', () => {
+  const addr = server.address();
+  const activePort = (addr && typeof addr === 'object') ? addr.port : PORT;
+  const lanUrls = getLanUrls(activePort);
+
   console.log(`===============================================`);
-  console.log(` CraftBot 24/7 Cloud Manager Running!`);
-  console.log(` Server & WebSocket Gateway: http://0.0.0.0:${PORT}`);
+  console.log(` CraftBot 24/7 Daemon Running!`);
   console.log(` Mode: ${process.env.NODE_ENV || 'development'}`);
+  console.log(` On this device:  http://127.0.0.1:${activePort}`);
+  for (const url of lanUrls) {
+    console.log(` On local Wi-Fi:  ${url}`);
+  }
+  console.log(` Health check:    http://127.0.0.1:${activePort}/health`);
   console.log(` Dual-Bot Slot System: Active & Online`);
+  console.log(` (Safe to close browser UI — bots keep running)`);
   console.log(`===============================================`);
 
   // Automated 3-Minute Self-Ping: Keeps Render Free Tier awake and prevents CPU throttling

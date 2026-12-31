@@ -9,10 +9,19 @@ class MemoryWatchdog {
     static instance;
     interval = null;
     onMemoryEmergency;
-    // Maximum RSS threshold for the entire Node.js container (550MB on 1GB VPS)
-    MAX_RSS_MB = 550;
-    // Maximum heap threshold (450MB)
-    MAX_HEAP_MB = 450;
+    // Maximum RSS / heap thresholds (lower defaults on Android/Termux to reclaim memory before LMK kills the app)
+    MAX_RSS_MB;
+    MAX_HEAP_MB;
+    constructor() {
+        const isTermuxOrAndroid = process.platform === 'android' ||
+            Boolean(process.env.TERMUX_VERSION) ||
+            Boolean(process.env.ANDROID_ROOT) ||
+            Boolean(process.env.PREFIX && process.env.PREFIX.includes('com.termux'));
+        const envRss = Number(process.env.WATCHDOG_MAX_RSS_MB);
+        const envHeap = Number(process.env.WATCHDOG_MAX_HEAP_MB);
+        this.MAX_RSS_MB = Number.isFinite(envRss) && envRss > 0 ? envRss : (isTermuxOrAndroid ? 420 : 550);
+        this.MAX_HEAP_MB = Number.isFinite(envHeap) && envHeap > 0 ? envHeap : (isTermuxOrAndroid ? 320 : 450);
+    }
     static getInstance() {
         if (!MemoryWatchdog.instance) {
             MemoryWatchdog.instance = new MemoryWatchdog();
