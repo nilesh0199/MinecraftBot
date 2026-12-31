@@ -180,7 +180,7 @@ export const LiveChat: React.FC<LiveChatProps> = ({
   const slashCommands = ['/spawn', '/home', '/list', '/afk', `/msg ${ownerIgn}`];
 
   return (
-    <div className="mc-panel mobile-chat-panel flex flex-col h-[calc(100dvh-136px)] min-h-[220px] max-h-none md:h-[420px] border border-mc-border shadow-lg relative overflow-hidden min-w-0">
+    <div className="mc-panel mobile-chat-panel flex flex-col h-[calc(100dvh-158px)] min-h-[200px] max-h-none md:h-[420px] border border-mc-border shadow-lg relative overflow-hidden min-w-0">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-mc-border bg-[#14151b] min-w-0">
         <div className="flex items-center justify-between gap-2 min-w-0">

@@ -22,6 +22,8 @@ import {
   Sliders,
   MessageSquare,
   Package,
+  Heart,
+  Drumstick,
 } from 'lucide-react';
 
 export type SlotId = 'bot_1' | 'bot_2';
@@ -399,6 +401,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
     if (closeDrawer) {
       setIsSidebarOpen(false);
     }
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const selectMobileTab = (tab: MobileTab) => {
@@ -409,6 +412,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         prev[activeSlot] === 0 ? prev : { ...prev, [activeSlot]: 0 }
       );
     }
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   // Launch Bot Handler for current slot
@@ -685,6 +689,19 @@ export const Dashboard: React.FC<DashboardProps> = ({
     isActiveNightSkip ||
     Boolean(currentSlot.serverAlert);
 
+  const clampedHealth = Math.max(
+    0,
+    Math.min(20, Number.isFinite(currentSlot.botState.health) ? currentSlot.botState.health : 0)
+  );
+  const clampedFood = Math.max(
+    0,
+    Math.min(20, Number.isFinite(currentSlot.botState.food) ? currentSlot.botState.food : 0)
+  );
+  const healthLabel = Number.isInteger(clampedHealth) ? String(clampedHealth) : clampedHealth.toFixed(1);
+  const foodLabel = Number.isInteger(clampedFood) ? String(clampedFood) : clampedFood.toFixed(1);
+  const healthPct = (clampedHealth / 20) * 100;
+  const foodPct = (clampedFood / 20) * 100;
+
   const mobileTabs: Array<{ id: MobileTab; label: string; icon: React.ReactNode; badge?: React.ReactNode }> = [
     {
       id: 'hud',
@@ -937,8 +954,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       )}
 
-      {/* Top Header: Compact mobile bar + section tabs (< 768px), full dual-bot header on desktop (>= 768px) */}
-      <header className="border-b border-mc-border bg-[#14151b] relative md:sticky md:top-0 z-30 shadow-md w-full min-w-0">
+      {/* Top Header: Constant sticky bar + tabs + vitals (< 768px), full dual-bot header on desktop (>= 768px) */}
+      <header className="border-b border-mc-border bg-[#14151b] sticky top-0 z-30 shadow-md w-full min-w-0">
         {/* Mobile Compact Single-Row Top Bar (< 768px) */}
         <div className="md:hidden flex items-center justify-between gap-2 px-2.5 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] min-w-0">
           <button
@@ -989,33 +1006,85 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </button>
         </div>
 
-        {/* Mobile Top Section Tabs (< 768px, only when active bot is online/connecting) */}
+        {/* Mobile Top Section Tabs + Always-Visible Health & Hunger (< 768px, when active bot is online/connecting) */}
         {currentSlot.botState.status !== 'offline' && (
-          <nav
-            aria-label="Dashboard sections"
-            className="md:hidden grid grid-cols-4 bg-[#101116] border-t border-mc-border pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
-          >
-            {mobileTabs.map((tab) => {
-              const active = mobileTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => selectMobileTab(tab.id)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 py-2 px-1 text-[10px] font-mono font-bold transition-colors cursor-pointer border-b-2 ${
-                    active
-                      ? 'text-cyan-300 border-cyan-400 bg-cyan-950/30'
-                      : 'text-slate-400 border-transparent hover:text-slate-200'
+          <>
+            <nav
+              aria-label="Dashboard sections"
+              className="md:hidden grid grid-cols-4 bg-[#101116] border-t border-mc-border pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+            >
+              {mobileTabs.map((tab) => {
+                const active = mobileTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => selectMobileTab(tab.id)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`relative flex flex-col items-center justify-center gap-0.5 py-2 px-1 text-[10px] font-mono font-bold transition-colors cursor-pointer border-b-2 focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-cyan-400/70 ${
+                      active
+                        ? 'text-cyan-300 border-cyan-400 bg-cyan-950/30'
+                        : 'text-slate-400 border-transparent hover:text-slate-200'
+                    }`}
+                  >
+                    {tab.badge}
+                    {tab.icon}
+                    <span className="leading-tight whitespace-nowrap">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* Compact Health & Hunger strip shown on every mobile tab */}
+            <div
+              aria-label="Bot health and hunger"
+              className="md:hidden grid grid-cols-2 gap-3 px-3 py-1.5 bg-[#0c0d12] border-t border-mc-border/80 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
+            >
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Heart
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    clampedHealth <= 6
+                      ? 'text-red-400 fill-red-500 animate-pulse'
+                      : 'text-rose-400 fill-rose-500'
                   }`}
-                >
-                  {tab.badge}
-                  {tab.icon}
-                  <span className="leading-tight whitespace-nowrap">{tab.label}</span>
-                </button>
-              );
-            })}
-          </nav>
+                />
+                <div className="flex-1 h-2 bg-slate-800/90 rounded-full overflow-hidden border border-slate-700/70 min-w-0">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      clampedHealth <= 6
+                        ? 'bg-gradient-to-r from-red-700 to-red-400'
+                        : 'bg-gradient-to-r from-rose-600 to-rose-400'
+                    }`}
+                    style={{ width: `${healthPct}%` }}
+                  />
+                </div>
+                <span className="text-[10px] font-mono font-bold tabular-nums text-rose-300 shrink-0">
+                  {healthLabel}/20
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Drumstick
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    clampedFood <= 6 ? 'text-orange-400 animate-pulse' : 'text-amber-400'
+                  }`}
+                />
+                <div className="flex-1 h-2 bg-slate-800/90 rounded-full overflow-hidden border border-slate-700/70 min-w-0">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      clampedFood <= 6
+                        ? 'bg-gradient-to-r from-orange-700 to-orange-400'
+                        : 'bg-gradient-to-r from-amber-600 to-yellow-400'
+                    }`}
+                    style={{ width: `${foodPct}%` }}
+                  />
+                </div>
+                <span className="text-[10px] font-mono font-bold tabular-nums text-amber-300 shrink-0">
+                  {foodLabel}/20
+                </span>
+              </div>
+            </div>
+          </>
         )}
 
         {/* Desktop / Tablet Full Header (>= 768px) */}
