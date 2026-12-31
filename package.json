@@ -1,18 +1,39 @@
 {
   "name": "craftbot-24-7",
   "version": "1.0.0",
+  "description": "Self-hosted dual-bot Minecraft Java AFK manager with a mobile-first web dashboard, Groq AI chat, and Android/Termux support.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nilesh0199/MinecraftBot.git"
+  },
+  "homepage": "https://github.com/nilesh0199/MinecraftBot#readme",
+  "bugs": {
+    "url": "https://github.com/nilesh0199/MinecraftBot/issues"
+  },
+  "keywords": [
+    "minecraft",
+    "afk-bot",
+    "mineflayer",
+    "dashboard",
+    "react",
+    "socketio",
+    "termux",
+    "groq"
+  ],
   "main": "server/dist/index.js",
   "scripts": {
     "build": "npm --prefix server install && npm --prefix server run build && npm --prefix client install && npm --prefix client run build",
     "start": "node index.js",
     "start:phone": "node --max-old-space-size=256 --expose-gc index.js",
+    "test:security": "npx --prefix server ts-node server/tests/security-audit.ts",
     "postinstall": "node -e \"const fs=require('fs'),path=require('path');const bp='node_modules/minecraft-data/minecraft-data/data/bedrock';if(fs.existsSync(bp)){fs.readdirSync(bp).forEach(f=>{if(f!=='common'){fs.rmSync(path.join(bp,f),{recursive:true,force:true});}});console.log('Freed 390MB unused Bedrock versions!');}\""
   },
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
-    "mineflayer": "^4.23.0",
+    "mineflayer": "^4.39.1",
     "mineflayer-auto-eat": "^3.3.6",
     "mineflayer-pathfinder": "^2.4.5",
     "prismarine-item": "^1.14.0",

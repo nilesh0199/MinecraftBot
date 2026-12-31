@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-audit:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [22]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+
+      - name: Install & build server
+        run: |
+          npm --prefix server install
+          npm --prefix server run build
+
+      - name: Run security audit tests
+        run: npx --prefix server ts-node server/tests/security-audit.ts
+
+      - name: Install & build client
+        run: |
+          npm --prefix client install
+          npm --prefix client run build
+
+      - name: Check shell script syntax
+        run: bash -n scripts/phone.sh

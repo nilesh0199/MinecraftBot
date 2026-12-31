@@ -12,6 +12,7 @@ const cors_1 = __importDefault(require("cors"));
 const path_1 = __importDefault(require("path"));
 const dotenv_1 = __importDefault(require("dotenv"));
 const BotManager_1 = require("./bot/BotManager");
+const versionUtils_1 = require("./bot/versionUtils");
 const validator_1 = require("./security/validator");
 dotenv_1.default.config();
 const isTermuxOrAndroid = process.platform === 'android' ||
@@ -126,6 +127,10 @@ app.get('/health', (req, res) => {
         timestamp: Date.now(),
         slots: check.slots,
     });
+});
+// Supported Minecraft Java versions reported dynamically from installed mineflayer / minecraft-data
+app.get('/api/versions', (req, res) => {
+    res.json((0, versionUtils_1.getSupportedVersionsInfo)());
 });
 // Diagnostic endpoint to test direct TCP connectivity from cloud host
 app.get('/api/test-connect', (req, res) => {
@@ -490,6 +495,19 @@ const getLanUrls = (port) => {
     }
     return urls;
 };
+process.on('unhandledRejection', (reason) => {
+    console.error('[CraftBot] Unhandled promise rejection:', reason?.message || reason);
+});
+process.on('uncaughtException', (err) => {
+    const msg = String(err?.message || err || '');
+    // Mineflayer's async connect_allowed callback throws when a server reports an unsupported future version
+    if (msg.includes('is not supported, no data for version') || msg.includes('Failed to read')) {
+        console.error('[CraftBot] Caught protocol/version error (daemon kept alive):', msg);
+        return;
+    }
+    console.error('[CraftBot] Fatal uncaught exception:', err);
+    process.exit(1);
+});
 let fallbackAttempted = false;
 server.on('error', (err) => {
     if (err.code === 'EACCES' && PORT === 80 && !fallbackAttempted) {

@@ -1,103 +1,78 @@
-# 🟩 CraftBot 24/7 — Dual-Bot Minecraft AFK Manager & Web Dashboard
+# CraftBot 24/7 — Dual-Bot Minecraft AFK Manager & Web Dashboard
 
-[![Build Status](https://img.shields.io/badge/build-passing-brightgreen)](#)
-[![Minecraft Version](https://img.shields.io/badge/Minecraft-Java%201.8.x%20--%201.21.x%20(Protocol%20774)-blue)](#)
-[![Cloud Ready](https://img.shields.io/badge/Cloud-Render%20%7C%20VPS%20%7C%20Docker-green)](#)
-[![Dual Bot Architecture](https://img.shields.io/badge/Dual--Bot-Simultaneous%20Slots%20(Bot%201%20&%202)-cyan)](#)
-[![Zero Auth](https://img.shields.io/badge/Access-Zero--Auth%20Public%20Dashboard-orange)](#)
-[![Keep Alive](https://img.shields.io/badge/UptimeRobot-Autonomous%20Bot%20Revive-purple)](#)
+[![CI](https://github.com/nilesh0199/MinecraftBot/actions/workflows/ci.yml/badge.svg)](https://github.com/nilesh0199/MinecraftBot/actions/workflows/ci.yml)
+[![Minecraft Version](https://img.shields.io/badge/Minecraft-Java%201.8.8%20--%2026.1%20(Protocol%20775)-blue)](#minecraft-version-support)
+[![Mineflayer](https://img.shields.io/badge/mineflayer-v4.39.1-brightgreen)](https://github.com/PrismarineJS/mineflayer)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+[![Contributions Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](./CONTRIBUTING.md)
 
-A full-stack, headless Minecraft AFK bot platform with an authentic **Minecraft-themed web dashboard** designed for 24/7 continuous cloud operation. Keep your mob grinders running, crop farms growing, and chunks loaded without keeping your personal computer turned on!!
-
----
-
-## ✨ What's New in CraftBot 24/7
-
-* 🚀 **Zero-Authentication Instant Access**: The dashboard is the landing page. No Google OAuth popups, no Firebase configuration, and no login barriers.
-* 🤖 **Dual-Bot Simultaneous Architecture**: Run **two bots simultaneously** on the same server instance. Switch between **Bot 1** and **Bot 2** tabs at the top without disconnecting or stopping either bot.
-* 🛡️ **Two-Phase Adaptive Watchdog**: Solves the Aternos 60-second shutdown dilemma. Phase 1 provides 75s of leeway during heavy world chunk generation, while Phase 2 arms a 22s in-game heartbeat that catches silent proxy drops and re-enters the server within 30 seconds.
-* ⚡ **UptimeRobot Autonomous Revival**: Bot configurations are saved to persistent server storage (`bot-slots.json`). Whenever UptimeRobot pings `/health`, any dropped bots are **automatically reconnected and revived 24/7**.
-* 🌐 **Universal Server & Port Support**: Connect to **any** Minecraft server (Vanilla, Paper, Spigot, Fabric, Aternos, Hypixel, etc.) with default (`25565`) or custom ports (`:16808`, `:25566`), plus full support for Aternos DynIP (`.aternos.host`).
-* 💥 **1.21 Mace Smash Animation**: Authentic Minecraft 1.21 Mace jump, particle smash, and sound effects on connection and on demand.
-* 🛡️ **Lean & Blazing Fast**: Purged 85 unused Firebase packages. Client bundle size reduced by 61% (loads in <1s) with **0 vulnerabilities**.
+A self-hosted, headless Minecraft Java AFK bot platform with a mobile-first, Minecraft-themed web dashboard. Run two bots concurrently on a spare Android phone (Termux), local machine, Docker, or cloud host — keep farms loaded and close the browser anytime without disconnecting your bots.
 
 ---
 
-## 🎛️ Dashboard & Feature Overview
+## Features
 
-### 1. Dual-Bot Slot System (Top Tabs)
-* **Slot 1 (Bot 1)** & **Slot 2 (Bot 2)**: Both bots run concurrently in the cloud daemon.
-* **Large High-Visibility Switcher**: Clearly displays which bot is currently being viewed with bright `ACTIVE TAB` indicators, live status pills (`ONLINE` / `CONNECTING` / `OFFLINE`), and bot usernames.
-* **Independent Controls**: Each bot maintains its own independent HUD, vitals, inventory, chat history, and automation settings.
-
----
-
-### 2. 24/7 Cloud Background & Reconnect Resilience
-* **Runs in Background**: Operates as a persistent daemon. You can close your browser tab or turn off your computer; both bots stay active in-game.
-* **Two-Phase Adaptive Watchdog Engine**:
-  * **Phase 1 (Connecting & World Spawn)**: 75-second grace window to absorb heavy world chunk generation and initial tick lag without premature timeouts.
-  * **Phase 2 (In-Game Watchdog)**: 22-second heartbeat monitor detecting silent TCP proxy disconnects.
-  * **Calibrated 8s Netty Reconnect**: When disconnected, the first retry fires at 8 seconds (22s detection + 8s teardown = 30s turnaround), beating Aternos' 60-second empty server shutdown with 30 seconds of pure margin!
-* **UptimeRobot Keep-Alive**: When UptimeRobot pings `/health` every 5 minutes, the server verifies both bot instances and revives missing bots without spamming connection storms.
-* **Calibrated Exponential Backoff**: When a Minecraft server restarts or goes offline, CraftBot retries across calibrated attempts (8s $\to$ 15s $\to$ 20s $\to$ 30s $\to$ 45s) with a live HUD countdown and an instant **"⚡ Retry Now"** button.
-
----
-
-### 3. Smart Door & Gate Navigation
-* **Auto Door Opening**: While following players (`!follow`) or pathfinding, the bot automatically detects closed wooden doors, trapdoors, and fence gates within reach and opens them smoothly.
-* **Auto Door Closing**: Once the bot steps through the doorway, it automatically closes the door behind it to keep hostile mobs out!
-
----
-
-### 4. Groq AI Chat Companion (English & Hinglish)
-* **Instant Inference (~200ms)**: Powered by ultra-fast Groq AI inference with auto-failover across top models.
-* **Hinglish & Natural Language**: Understands queries in English, Hindi, and Hinglish (e.g. `!chat ek joke sunao`, `!chat diamonds kahan milenge`).
-* **Short-Term Context Memory**: Remembers recent conversation context while chatting with players in-game.
-* **Chat Commands**:
-  * `!chat <message>` — Queries the AI companion (or mention `@botname`).
-  * `@{botname} <message>` — Greets or chats naturally with the bot.
-  * `!ai on` / `!ai off` — Toggle AI chat (Owner only).
+- **Zero-Auth Instant Dashboard**: Opens straight into the controller UI with no login setup.
+- **Dual-Bot Slots (`Slot 1` & `Slot 2`)**: Run two independent bots simultaneously, each with its own HUD, vitals, chat log, inventory, and automation toggles.
+- **Mobile-First Organized UI**:
+  - Constant sticky top bar on mobile (`< 768px`) with a **hamburger sidebar drawer** for switching bots, editing the authorized controller IGN, toggling sound FX, and triggering the mace animation.
+  - **4 top section tabs** (`HUD`, `Controls`, `Chat`, `Items`) with scroll-to-top on switch, unread chat counters, and an always-visible **Health & Hunger** strip on every tab.
+  - Full desktop layout (`>= 768px`) displays dual bot tabs in the header and all panels simultaneously (Live Chat + Inventory side-by-side at `xl:`).
+  - Virtual-keyboard-aware chat sizing and zero horizontal scroll down to `360px` wide.
+- **Dynamic Latest Version Support & Error Handling**:
+  - Defaults to **Auto-Detect**, probing the server protocol before joining (`GET /api/versions` populates the dropdown straight from installed `mineflayer` / `minecraft-data`).
+  - Supports **Minecraft Java `1.8.8` – `26.1`** (protocol `47` – `775`, including `1.21.11` and `26.1`).
+  - Fails fast with clear, actionable messages instead of looping when a server runs an unsupported newer release (e.g. `26.2+`) or rejects offline logins (`online-mode=true`).
+- **Two-Phase Adaptive Watchdog & Reconnect**:
+  - Phase 1: 75s grace window during initial login and chunk generation.
+  - Phase 2: 22s in-game keepalive heartbeat monitor with calibrated backoff retries (`8s → 15s → 20s → 30s → 45s`) and a live **Retry Now** button.
+  - Persists active slots in `server/data/bot-slots.json` so bots auto-resume after daemon restarts or `/health` checks.
+- **Interactive 9×4 Inventory Manager**:
+  - Click any slot on mobile (or hover on desktop) to view full item name (including custom anvil names), durability/health bar, enchantments, lore, stack size, repair cost, and food/saturation stats.
+  - **Move / Swap** click-to-place slot picker, hotbar quick-move (`1`–`9`), exact-slot **Drop 1 / Half / All**, **Equip** (`hand`, `off-hand`, armor slots), **Eat**, **Use**, and **Share in Chat**, with inline toast feedback.
+- **Smart Door & Gate Navigation**: While following a player (`!follow`), automatically opens wooden doors, trapdoors, and fence gates and closes them behind itself.
+- **Groq AI Chat Companion (Optional)**: Fast Llama-powered responses in English, Hindi, and Hinglish when players use `!chat <message>` or mention `@<botname>` (requires `GROQ_API_KEY`).
+- **Bed Sleeping & Night-Skip**: `!sleep` walks to the nearest bed (24-block radius); `!nightskip` leaves for 60 seconds so players can sleep through the night, then rejoins automatically.
+- **Browser-Only Bot Rename**: Click **✏️ Change** beside the bot username in the dashboard HUD to switch identities and auto-rejoin in 10 seconds. (In-game `!rename` / `!name` commands are intentionally disabled.)
+- **Real In-Game 1.21 Mace Smash GIF**: On-demand modal displaying a real player-recorded Java Edition 1.21 Elytra Wind Burst mace slam GIF from [Tenor (`authren`)](https://tenor.com/view/rocket-mace-elytra-mace-minecraft-mace-combat-pvp-gif-11812529904962532830), bundled locally at `client/public/mace-smash.gif` with Replay, Close/`Esc`, and auto-close.
 
 ---
 
-### 5. Interactive 9x4 Inventory Management
-* **Interactive Slots**: Click any item from the hotbar or main inventory to open a quick-action modal.
-* **Drop / Toss Actions**: Drop 1 item or toss the full stack with a single click.
-* **Equip & Eat**: Equip armor to helmet, chestplate, leggings, or boots, place weapons in hand/off-hand, or command the bot to eat food items.
-* **Hotbar Hotkeys**: Press keys `1`–`9` on your keyboard to instantly swap active hotbar slots.
+## Minecraft Version Support
+
+CraftBot queries the installed `mineflayer` (`4.39.1`) and `minecraft-data` (`3.119.0`) libraries dynamically through `GET /api/versions`.
+
+| Mode / Version | Behavior |
+| :--- | :--- |
+| **`Auto-Detect` (Recommended)** | Probes the server's advertised protocol (`5s` timeout). Matches to the latest tested `mineflayer` version when supported, falls back to native negotiation if status ping is blocked, and stops cleanly with a clear error if the server runs an unsupported newer release. |
+| **`1.8.8` – `26.1`** | Explicitly targets any release listed in the dropdown (newest supported: **`26.1`**, Protocol `775`; `1.21.11`, Protocol `774`; back to `1.8.8`, Protocol `47`). |
+| **`26.2+` / Future Snapshots** | Not yet supported by `mineflayer v4.39.1` / `minecraft-data v3.119.0`. CraftBot stops retrying immediately and reports the exact mismatch — update `mineflayer` when upstream support lands, or run ViaVersion on the server. |
+
+To upgrade to newer upstream Minecraft support once released:
+```bash
+npm --prefix server install mineflayer@latest
+npm --prefix server run build
+```
+
+### Error Handling Overview
+- **Fatal (stops retrying immediately):** Unsupported Minecraft version/protocol, `online-mode=true` / session verification failure, permanent ban/kick/whitelist rejection.
+- **Retryable (human-readable message + calibrated backoff):** DNS errors (`ENOTFOUND`, `EAI_AGAIN`), refused ports (`ECONNREFUSED`), timeouts (`ETIMEDOUT`), resets (`ECONNRESET`), and unreachable networks (`EHOSTUNREACH`, `ENETUNREACH`).
+- **Auto-adaptation:** If a server kick message specifies a supported version (`1.x(.y)` or `26.x(.y)+`), CraftBot adapts automatically before reconnecting.
 
 ---
 
-### 6. Bed Sleeping & Night-Skip System
-* **`!sleep` (Auto-Bed Navigation)**:
-  * Scans within a **24-block radius** for any bed block (`red_bed`, `white_bed`, etc.).
-  * Walks to the bed using pathfinder, hops in, and announces: `🛏️ In bed! Goodnight everyone.`
-  * Automatically wakes up in the morning or upon `!wake`.
-* **`!nightskip` (1-Minute Temporary Leave & Auto-Rejoin)**:
-  * Disconnects for 60 seconds so other players on the server can sleep and pass the night.
-  * **Auto-rejoins automatically after 60 seconds** without requiring the owner to reopen the web dashboard!
-
----
-
-### 7. In-Game Ownership Transfer & Dynamic Username Switch
-* **`✏️ Change` Button (HUD — Browser Only)**:
-  * Click the `✏️ Change` button directly beside the bot username in the dashboard HUD.
-  * Enter a new Minecraft username: the bot announces the change in chat, cleanly disconnects, and **automatically rejoins the server in 10 seconds** with the new identity!
-* **`!transfer <NewOwnerIGN>`**: Reassign authorized bot controller in-game to another player at any time.
-
----
-
-## 📜 In-Game Command Reference
+## In-Game Command Reference
 
 | Command | Allowed Users | Description |
 | :--- | :--- | :--- |
 | `!help` | Public | Lists available in-game commands |
+| `!joke` | Public | Tells a Minecraft joke in chat |
 | `!sleep` / `!bed` | Public | Finds nearest bed (24 blocks), walks to it, and sleeps |
 | `!wake` / `!wakeup` | Public | Wakes the bot up from bed |
 | `!nightskip` / `!nap` | Public | Leaves for 60s so players can sleep, then auto-rejoins |
-| `!chat <message>` | Public | Queries the Groq AI companion (English & Hinglish) |
+| `!chat <message>` | Public | Queries the Groq AI companion (alias: `!ask`) |
 | `@{botname}` / `!hi` | Public | Greets the bot or chats with AI |
-| `!follow` / `!come` | Public | Follows the player and navigates doors |
+| `!follow` / `!come` | Public | Follows the calling player and navigates doors |
 | `!stop` / `!halt` | Public | Stops pathfinding and stays in place |
 | `!status` | Public | Reports HP, hunger, coords, dimension, and sleeping status |
 | `!shutdown bot` | **Owner Only** | Safely & permanently shuts down the bot |
@@ -107,107 +82,123 @@ A full-stack, headless Minecraft AFK bot platform with an authentic **Minecraft-
 | `!eat` | **Owner Only** | Consumes food from inventory |
 | `!attack` | **Owner Only** | Toggles mob farm auto-attack |
 
----
-
-## 🚀 Deployment Options
-
-### Option 1: Render.com (Free 24/7 Cloud Host)
-Detailed walkthrough in [**DEPLOY_RENDER.md**](./DEPLOY_RENDER.md).
-
-1. Go to [dashboard.render.com](https://dashboard.render.com/) $\to$ **New +** $\to$ **Web Service**.
-2. Select **Public Git repository** and paste:
-   ```
-   https://github.com/nilesh0199/MinecraftBot.git
-   ```
-   *(No need to connect your personal GitHub account!)*
-3. Render detects `render.yaml` automatically:
-   * **Build Command**: `npm run build`
-   * **Start Command**: `npm start`
-   * **Health Check Path**: `/health`
-   * **Plan**: `Free`
-4. *(Optional)* Add Environment Variable `GROQ_API_KEY` for Llama-3 AI in-game chat.
-5. In [UptimeRobot.com](https://uptimerobot.com), create a free **HTTP monitor** pointing to `https://<your-app>.onrender.com/health` every 5 minutes.
-   - This keeps the Render service awake 24/7 **and** revives both bots automatically if dropped!
+> **Note:** Changing the bot's username is **browser-only** via the **✏️ Change** button in the HUD (or when launching in the browser).
 
 ---
 
-### Option 2: Local Run (Windows / macOS / Linux)
+## Deployment & Running
 
-1. **Build both client and server**:
-   ```bash
-   npm run build
-   ```
-2. **Start the server**:
-   ```bash
-   npm start
-   ```
-3. Open your browser at **`http://localhost:3001`**.
+### Option 1: 24/7 on Android / Termux (Low RAM, Screen Off)
+Both `server/dist/` and `client/dist/` are committed prebuilt, so Termux ARM64 never needs to compile TypeScript or Vite (and does not need PM2):
 
----
-
-### Option 3: 24/7 on Android / Termux (Redmi Note 8 — Low RAM, Screen Off)
-
-Turn any spare Android phone into a 24/7 Minecraft bot host on your home Wi-Fi. Both `server/dist/` and `client/dist/` are prebuilt in this repo, so the phone never needs to compile TypeScript or Vite (and Termux never needs PM2):
-
-1. Install **Termux** from **F-Droid** (do **not** use the outdated Play Store version).
-2. In Android Settings (on MIUI / Redmi Note 8):
-   * **Settings → Apps → Manage apps → Termux → Battery saver → No restrictions**
-   * **Settings → Apps → Manage apps → Termux → Autostart → ON**
-   * Open Termux once, open **Recents**, long-press Termux, and tap the **Lock icon** so MIUI won't kill it.
-3. Install Node.js LTS and Git inside Termux:
+1. Install **Termux** from **F-Droid** (avoid the outdated Play Store build).
+2. On MIUI / Redmi Note 8 (or similar Android ROMs):
+   - **Settings → Apps → Manage apps → Termux → Battery saver → No restrictions**
+   - **Settings → Apps → Manage apps → Termux → Autostart → ON**
+   - Lock Termux in the **Recents** app switcher.
+3. Install Node.js LTS and Git in Termux:
    ```bash
    pkg update -y && pkg upgrade -y
    pkg install -y nodejs-lts git
    ```
-4. Clone the repo and install **only** lightweight server runtime dependencies (auto-prunes ~390 MB of unused Bedrock data):
+4. Clone and install **only** lightweight server runtime dependencies (auto-prunes ~390 MB of unused Bedrock data):
    ```bash
    git clone https://github.com/nilesh0199/MinecraftBot.git
    cd MinecraftBot
    npm --prefix server install --omit=dev
    ```
-5. Start CraftBot in the background (auto-acquires `termux-wake-lock`, caps Node heap at 256 MB, caps logs at 1 MB, auto-restarts on crash, and pauses UI broadcasting when no browser is open):
+5. Start the background supervisor (acquires `termux-wake-lock`, caps Node heap at 256 MB, caps logs at 1 MB, pauses UI broadcasts when no browser is connected):
    ```bash
    bash scripts/phone.sh start
    ```
-6. Open the printed URL **only when you need the dashboard**:
-   * On the phone: `http://127.0.0.1:3001`
-   * On your laptop (same Wi-Fi): `http://<phone-ip>:3001`
-   * Configure and start your bot, then **close the browser and turn off the screen** — the bot keeps running 24/7 in the background and automatically rejoins if restarted (`server/data/bot-slots.json`).
-7. Handy management commands:
+6. Open the printed URL only when you need the dashboard:
+   - On phone: `http://127.0.0.1:3001`
+   - On laptop (same Wi-Fi): `http://<phone-ip>:3001`
+7. Management commands:
    ```bash
    bash scripts/phone.sh status   # Check status, RAM, and UI URLs
-   bash scripts/phone.sh logs     # View recent logs (add -f to follow)
-   bash scripts/phone.sh restart  # Restart background bot daemon
-   bash scripts/phone.sh stop     # Cleanly disconnect bot & release wake lock
+   bash scripts/phone.sh logs     # View recent logs (-f to follow)
+   bash scripts/phone.sh restart  # Restart daemon
+   bash scripts/phone.sh stop     # Stop bot & release wake lock
    ```
 
-> **Old/Weak Battery Safety:** Keep the phone in a cool, ventilated spot (case off), turn brightness all the way down, enable Airplane Mode + Wi-Fi only, and check the battery occasionally for overheating or swelling. A 5V/1A charger or smart plug keeping charge between ~20%–80% reduces stress on a worn battery.
+> **Old/Weak Battery Safety:** Keep the phone ventilated (case off), brightness at minimum, Airplane Mode + Wi-Fi only, and check occasionally for heat or swelling.
 
 ---
 
-### Option 4: Dedicated Bot Hosting / VPS (No Credit Card)
-
-* **Bot-Hosting.net**: Free Pterodactyl-based Node.js bot hosting (no credit card required). Upload files, set `node index.js`, and run 24/7.
-* **Indian VPS via UPI**: Services like HostPeppy (72-hr trial) or AIC Cloud (₹99/mo) provide dedicated Ubuntu instances with full root access and instant UPI billing.
-* **Aternos Tip**: When connecting to Aternos, use the **DynIP** (`.aternos.host`) found under the **"Connect"** button to bypass front-end reverse proxy recycling!
-
----
-
-## 🛡️ Production Security & Audit
-
-CraftBot features built-in security protections audited with an automated test suite:
-* **SSRF Defense**: Blocks connections to private subnets, loopback addresses, cloud metadata (`169.254.169.254`), and dangerous ports (SSH, MySQL, Redis).
-* **Slot Boundary & Inventory Validation**: Rigorous checks on inventory slots and commands.
-* **Rate Limiting**: Throttles chat and spawn actions to prevent spam kicks and resource abuse.
-* **Memory Watchdog**: Monitors heap allocation to ensure 24/7 stability.
-
-Run the test suite anytime:
+### Option 2: Local Development (Windows / macOS / Linux)
 ```bash
-npx ts-node server/tests/security-audit.ts
-# RESULTS: 94/94 PRODUCTION AUDIT TESTS PASSED
+git clone https://github.com/nilesh0199/MinecraftBot.git
+cd MinecraftBot
+
+# Copy optional environment config
+cp .env.example .env
+
+# Install & build server and client
+npm run build
+
+# Start on http://localhost:3001
+npm start
+```
+
+For hot-reloading UI development, run `npm start` in one terminal and `npm --prefix client run dev` in another.
+
+---
+
+### Option 3: Docker
+```bash
+docker compose up --build -d
 ```
 
 ---
 
-## 📄 License
-MIT License. Created for the Minecraft community.
+### Option 4: Cloud Hosting (Render / VPS)
+See [**DEPLOY_RENDER.md**](./DEPLOY_RENDER.md) for Render + UptimeRobot setup.
+
+> **Aternos Note:** Free cloud datacenter IPs (like Render) may be firewall-blocked by Aternos. For Aternos servers, hosting on a residential connection (your home PC or Termux phone) and connecting via the **DynIP** (`.aternos.host`) is much more reliable.
+
+---
+
+## Configuration (`.env`)
+Copy [`.env.example`](./.env.example) to `.env` and adjust as needed:
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `PORT` | `3001` (Win/Termux), `80` (Linux) | HTTP & WebSocket server port |
+| `GROQ_API_KEY` | *(empty)* | Optional Groq API key for AI chat |
+| `ALLOWED_ORIGINS` | *(empty)* | Comma-separated CORS origin allowlist |
+| `ALLOW_LOCAL_SERVERS` | `false` | Set `true` only to allow connecting to `127.0.0.1` / LAN MC servers |
+| `WATCHDOG_MAX_RSS_MB` | `420` (Termux), `550` (other) | Memory watchdog RSS limit (MB) |
+| `WATCHDOG_MAX_HEAP_MB` | `320` (Termux), `450` (other) | Memory watchdog heap limit (MB) |
+
+---
+
+## REST API & Socket Overview
+- `GET /health` — Health check (also verifies/revives active bot slots).
+- `GET /api/versions` — Installed `mineflayer` / `minecraft-data` version metadata & supported Java releases.
+- `GET /api/test-connect?host=<host>&port=<port>` — Quick 6s TCP connectivity probe (SSRF-validated).
+
+---
+
+## Security & Tests
+Built-in protections include SSRF filtering (blocks loopback, RFC1918 private ranges, cloud metadata IPs, and sensitive ports by default), chat/packet sanitization, inventory slot validation, action allowlists, rate limiting, and a memory watchdog.
+
+Run the security audit suite anytime:
+```bash
+npm run test:security
+```
+
+---
+
+## Open Source & Contributing
+CraftBot 24/7 is open source and welcomes contributions from everyone!
+
+- Read [**CONTRIBUTING.md**](./CONTRIBUTING.md) for setup, commit style, and PR guidelines.
+- Follow our [**Code of Conduct**](./CODE_OF_CONDUCT.md).
+- Report bugs or propose features via [GitHub Issues](https://github.com/nilesh0199/MinecraftBot/issues).
+- Report security issues privately using [**SECURITY.md**](./SECURITY.md).
+
+## Credits & License
+- Built with [Mineflayer](https://github.com/PrismarineJS/mineflayer), [React](https://react.dev/), [Tailwind CSS](https://tailwindcss.com/), and [Socket.IO](https://socket.io/).
+- Mace Smash GIF: [`rocket-mace-elytra-mace`](https://tenor.com/view/rocket-mace-elytra-mace-minecraft-mace-combat-pvp-gif-11812529904962532830) by `authren` on Tenor.
+- Licensed under the [**MIT License**](./LICENSE).

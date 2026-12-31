@@ -9,6 +9,7 @@ const mineflayer_pathfinder_1 = require("mineflayer-pathfinder");
 const mineflayer_auto_eat_1 = require("mineflayer-auto-eat");
 const validator_1 = require("../security/validator");
 const GroqChatService_1 = require("../ai/GroqChatService");
+const versionUtils_1 = require("./versionUtils");
 class BotInstance {
     bot = null;
     config;
@@ -136,14 +137,41 @@ class BotInstance {
         console.log(`[Bot ${this.config.username}] Connecting to ${hostValidation.sanitized}:${portValidation.sanitized}...`);
         this.emitChatMessage(`Connecting to ${this.config.serverIp}:${this.config.serverPort}...`, undefined, true);
         try {
+            const requestedVersion = (this.config.version || '').trim();
+            let resolvedVersion = false;
+            if (requestedVersion && requestedVersion !== 'auto') {
+                const versionCheck = (0, versionUtils_1.checkVersionSupport)(requestedVersion);
+                if (!versionCheck.supported) {
+                    this.failFast(versionCheck.reason || `Unsupported Minecraft version: ${requestedVersion}`);
+                    return;
+                }
+                resolvedVersion = versionCheck.resolvedVersion || requestedVersion;
+            }
+            else {
+                // True auto-detect: probe server protocol first so unsupported future versions fail cleanly
+                const probe = await (0, versionUtils_1.probeServerVersion)(hostValidation.sanitized, portValidation.sanitized, 5000);
+                if (probe.ok && probe.supported === false) {
+                    this.failFast(probe.reason || `Server version "${probe.versionName}" is not supported.`);
+                    return;
+                }
+                if (probe.ok && probe.supported && probe.matchedVersion) {
+                    resolvedVersion = probe.matchedVersion;
+                    console.log(`[Bot ${this.config.username}] Auto-detected server version: ${probe.versionName} (protocol ${probe.protocol}) -> using ${resolvedVersion}`);
+                    this.emitChatMessage(`Auto-detected Minecraft ${resolvedVersion} (protocol ${probe.protocol}).`, undefined, true);
+                }
+                else {
+                    // Ping failed or server is still booting — let mineflayer negotiate natively
+                    resolvedVersion = false;
+                }
+            }
+            if (this.isExplicitlyStopped)
+                return;
             const botOpts = {
                 host: hostValidation.sanitized,
                 port: portValidation.sanitized,
                 username: userValidation.sanitized,
                 auth: 'offline', // Cracked server authentication
-                version: (!this.config.version || this.config.version === 'auto')
-                    ? '1.21.11'
-                    : this.config.version,
+                version: resolvedVersion,
                 checkTimeoutInterval: 75000, // Phase 1: 75s protects initial chunk generation and world spawn from timing out
                 hideErrors: false,
             };
@@ -153,7 +181,8 @@ class BotInstance {
             this.bot.loadPlugin(mineflayer_auto_eat_1.plugin);
         }
         catch (err) {
-            this.failFast(err?.message || 'Failed to initialize Minecraft client.');
+            const classified = (0, versionUtils_1.classifyConnectionError)(err, this.config.version);
+            this.failFast(classified.message || 'Failed to initialize Minecraft client.');
         }
     }
     failFast(error) {
@@ -176,8 +205,7 @@ class BotInstance {
                 if (!this.bot?.entity || packet.entityId !== this.bot.entity.id)
                     return;
                 if (packet.velocity && typeof packet.velocity.x === 'number') {
-                    const isModern = this.bot.version && (this.bot.version.startsWith('1.21') || this.bot.version.startsWith('1.22'));
-                    if (isModern) {
+                    if ((0, versionUtils_1.isModernVersion)(this.bot.version)) {
                         this.bot.entity.velocity.set(packet.velocity.x, packet.velocity.y, packet.velocity.z);
                     }
                 }
@@ -485,12 +513,26 @@ class BotInstance {
                 reasonStr = 'Server is offline or starting up (Aternos server rejected connection)';
             }
             console.log(`[Bot ${this.config.username}] Kicked from server: ${reasonStr}`);
-            // Auto-detect version mismatch from kick message to self-heal on next reconnect
-            const versionMatch = reasonStr.match(/(?:use|on|version)\s*(1\.\d+(?:\.\d+)?)/i);
-            if (versionMatch && versionMatch[1]) {
-                console.log(`[Bot ${this.config.username}] Detected server version from kick: ${versionMatch[1]}. Auto-adapting version.`);
-                this.emitChatMessage(`ℹ️ Detected server version ${versionMatch[1]}. Auto-adapting for reconnect...`, undefined, true);
-                this.config.version = versionMatch[1];
+            // Auto-detect version mismatch from kick message (supports 1.x and 26.x+ versioning)
+            const detectedVersion = (0, versionUtils_1.extractVersionFromMessage)(reasonStr);
+            if (detectedVersion) {
+                const versionCheck = (0, versionUtils_1.checkVersionSupport)(detectedVersion);
+                if (!versionCheck.supported) {
+                    console.warn(`[Bot ${this.config.username}] Server requires unsupported version ${detectedVersion}. Disabling auto-reconnect.`);
+                    this.status = 'error';
+                    this.uptimeStart = 0;
+                    this.errorMessage = versionCheck.reason || `Unsupported Minecraft version: ${detectedVersion}`;
+                    this.isExplicitlyStopped = true;
+                    this.cancelRetryTimer();
+                    this.broadcastState();
+                    this.io.to(this.userId).emit('bot-error', { slotId: this.userId, error: this.errorMessage });
+                    this.destroyBot();
+                    this.cleanup();
+                    return;
+                }
+                console.log(`[Bot ${this.config.username}] Detected server version from kick: ${detectedVersion}. Auto-adapting version.`);
+                this.emitChatMessage(`ℹ️ Detected server version ${detectedVersion}. Auto-adapting for reconnect...`, undefined, true);
+                this.config.version = versionCheck.resolvedVersion || detectedVersion;
             }
             else if (this.config.version &&
                 this.config.version !== 'auto' &&
@@ -526,14 +568,19 @@ class BotInstance {
         this.bot.on('error', (err) => {
             console.error(`[Bot ${this.config.username}] Error:`, err);
             this.uptimeStart = 0;
-            const isTimeout = err?.code === 'ETIMEDOUT' || err?.message?.includes('ETIMEDOUT');
-            const isConnReset = err?.code === 'ECONNRESET' || err?.message?.includes('ECONNRESET');
-            const humanError = isTimeout
-                ? 'Minecraft server is offline or unreachable (Connection timed out).'
-                : isConnReset
-                    ? 'Minecraft server connection was reset (Server offline or restarting).'
-                    : (err?.message || 'Connection error');
-            this.handleAutoReconnect(humanError);
+            const classified = (0, versionUtils_1.classifyConnectionError)(err, this.config.version);
+            if (classified.fatal) {
+                this.status = 'error';
+                this.errorMessage = classified.message;
+                this.isExplicitlyStopped = true;
+                this.cancelRetryTimer();
+                this.broadcastState();
+                this.io.to(this.userId).emit('bot-error', { slotId: this.userId, error: classified.message });
+                this.destroyBot();
+                this.cleanup();
+                return;
+            }
+            this.handleAutoReconnect(classified.message);
         });
     }
     hasConnectedClients() {

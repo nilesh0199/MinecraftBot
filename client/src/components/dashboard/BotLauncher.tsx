@@ -46,7 +46,46 @@ export const BotLauncher: React.FC<BotLauncherProps> = ({
     : '';
   const [serverAddress, setServerAddress] = useState(initialAddress);
   const [authPassword, setAuthPassword] = useState('');
-  const [version, setVersion] = useState('1.21.11');
+  const [version, setVersion] = useState('auto');
+  const [versionInfo, setVersionInfo] = useState<{
+    mineflayerVersion?: string;
+    latestSupportedVersion: string;
+    oldestSupportedVersion: string;
+    versions: Array<{ id: string; protocol: number | null; isLatest: boolean }>;
+  }>({
+    latestSupportedVersion: '26.1',
+    oldestSupportedVersion: '1.8.8',
+    versions: [
+      { id: '26.1', protocol: 775, isLatest: true },
+      { id: '1.21.11', protocol: 774, isLatest: false },
+      { id: '1.21.9', protocol: 773, isLatest: false },
+      { id: '1.21.8', protocol: 772, isLatest: false },
+      { id: '1.21.6', protocol: 771, isLatest: false },
+      { id: '1.21.5', protocol: 770, isLatest: false },
+      { id: '1.21.4', protocol: 769, isLatest: false },
+      { id: '1.21.3', protocol: 768, isLatest: false },
+      { id: '1.21.1', protocol: 767, isLatest: false },
+      { id: '1.20.6', protocol: 766, isLatest: false },
+      { id: '1.20.4', protocol: 765, isLatest: false },
+      { id: '1.20.2', protocol: 764, isLatest: false },
+      { id: '1.20.1', protocol: 763, isLatest: false },
+      { id: '1.19.4', protocol: 762, isLatest: false },
+      { id: '1.19.3', protocol: 761, isLatest: false },
+      { id: '1.19.2', protocol: 760, isLatest: false },
+      { id: '1.19', protocol: 759, isLatest: false },
+      { id: '1.18.2', protocol: 758, isLatest: false },
+      { id: '1.17.1', protocol: 756, isLatest: false },
+      { id: '1.16.5', protocol: 754, isLatest: false },
+      { id: '1.15.2', protocol: 578, isLatest: false },
+      { id: '1.14.4', protocol: 498, isLatest: false },
+      { id: '1.13.2', protocol: 404, isLatest: false },
+      { id: '1.12.2', protocol: 340, isLatest: false },
+      { id: '1.11.2', protocol: 316, isLatest: false },
+      { id: '1.10.2', protocol: 210, isLatest: false },
+      { id: '1.9.4', protocol: 110, isLatest: false },
+      { id: '1.8.8', protocol: 47, isLatest: false },
+    ],
+  });
   const [autoEat, setAutoEat] = useState(true);
   const [antiAfk, setAntiAfk] = useState(true);
   const [autoAttack, setAutoAttack] = useState(false);
@@ -66,6 +105,24 @@ export const BotLauncher: React.FC<BotLauncherProps> = ({
       : (recentServerIp ? [recentServerIp] : []);
     setServerList(list.filter(ip => ip && !ip.toLowerCase().startsWith('localhost')));
   }, [recentServerIps, recentServerIp]);
+
+  // Load supported Minecraft versions directly from the installed backend library
+  useEffect(() => {
+    let active = true;
+    const baseUrl = (import.meta.env.VITE_BACKEND_URL || window.location.origin).replace(/\/+$/, '');
+    fetch(`${baseUrl}/api/versions`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data || !Array.isArray(data.versions) || data.versions.length === 0) return;
+        setVersionInfo(data);
+      })
+      .catch(() => {
+        // Fallback list already covers installed mineflayer testedVersions
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleRemoveServer = (ipToRemove: string) => {
     const updated = serverList.filter(ip => ip.toLowerCase() !== ipToRemove.toLowerCase());
@@ -308,7 +365,7 @@ export const BotLauncher: React.FC<BotLauncherProps> = ({
           </div>
         </div>
 
-        {/* Version Selection */}
+        {/* Version Selection (populated dynamically from installed mineflayer) */}
         <div>
           <label className="block text-xs font-mono uppercase text-slate-300 mb-1">
             Minecraft Version
@@ -318,33 +375,19 @@ export const BotLauncher: React.FC<BotLauncherProps> = ({
             onChange={(e) => setVersion(e.target.value)}
             className="w-full bg-[#121318] border border-mc-border px-3 py-2.5 sm:py-2 text-base sm:text-xs text-slate-200 rounded focus:border-mc-green focus:outline-none font-mono cursor-pointer"
           >
-            <option value="auto">⚡ Auto-Negotiate (Auto-Detect Server Version - Recommended)</option>
-            <option value="1.21.11">1.21.11 (Protocol 774)</option>
-            <option value="1.21.4">1.21.4 (Latest Vanilla / Paper)</option>
-            <option value="1.21.3">1.21.3</option>
-            <option value="1.21.1">1.21.1 (Standard 1.21)</option>
-            <option value="1.21">1.21 (Tricky Trials)</option>
-            <option value="1.20.6">1.20.6</option>
-            <option value="1.20.4">1.20.4</option>
-            <option value="1.20.2">1.20.2</option>
-            <option value="1.20.1">1.20.1</option>
-            <option value="1.20">1.20</option>
-            <option value="1.19.4">1.19.4</option>
-            <option value="1.19.3">1.19.3</option>
-            <option value="1.19.2">1.19.2</option>
-            <option value="1.19">1.19</option>
-            <option value="1.18.2">1.18.2</option>
-            <option value="1.17.1">1.17.1</option>
-            <option value="1.16.5">1.16.5</option>
-            <option value="1.15.2">1.15.2</option>
-            <option value="1.14.4">1.14.4</option>
-            <option value="1.13.2">1.13.2</option>
-            <option value="1.12.2">1.12.2</option>
-            <option value="1.11.2">1.11.2</option>
-            <option value="1.10.2">1.10.2</option>
-            <option value="1.9.4">1.9.4</option>
-            <option value="1.8.8">1.8.8 / 1.8.9 (Classic Combat)</option>
+            <option value="auto">⚡ Auto-Detect Server Version (Recommended)</option>
+            {versionInfo.versions.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.id}
+                {v.isLatest ? ' (Latest Supported)' : ''}
+                {v.protocol !== null ? ` — Protocol ${v.protocol}` : ''}
+              </option>
+            ))}
           </select>
+          <p className="text-[11px] text-slate-500 mt-1">
+            Supports Java {versionInfo.oldestSupportedVersion} – {versionInfo.latestSupportedVersion}
+            {versionInfo.mineflayerVersion ? ` (mineflayer v${versionInfo.mineflayerVersion})` : ''}. Unsupported newer servers fail cleanly with an error instead of looping.
+          </p>
         </div>
 
         {/* Initial AFK Modes Checkboxes */}

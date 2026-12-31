@@ -2,6 +2,7 @@
   "name": "craftbot-server",
   "version": "1.0.0",
   "description": "Headless Minecraft AFK Bot Daemon with WebSockets",
+  "license": "MIT",
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc",
@@ -13,7 +14,7 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
-    "mineflayer": "^4.23.0",
+    "mineflayer": "^4.39.1",
     "mineflayer-auto-eat": "^3.3.6",
     "mineflayer-pathfinder": "^2.4.5",
     "prismarine-item": "^1.14.0",
