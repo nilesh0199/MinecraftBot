@@ -16,6 +16,20 @@ const COLOR_MAP = {
     mention: 0x06b6d4,
     test: 0x22c55e,
 };
+const EMOJI_MAP = {
+    online: '🟢',
+    reconnecting: '🟠',
+    offline_timeout: '🔴',
+    ram_refresh: '🧹',
+    fatal_error: '🚨',
+    low_hp: '❤️',
+    low_food: '🍗',
+    death: '💀',
+    stopped: '⏹️',
+    owner_changed: '👑',
+    mention: '💬',
+    test: '✅',
+};
 function truncate(text, max) {
     const str = String(text ?? '');
     return str.length > max ? `${str.slice(0, max - 1)}…` : str;
@@ -82,7 +96,25 @@ class DiscordNotifier {
             this.cooldowns.set(payload.cooldownKey, now);
         }
         const slotLabel = payload.slotId === 'bot_2' ? 'Slot 2' : payload.slotId === 'bot_1' ? 'Slot 1' : 'CraftBot';
-        const username = truncate(payload.botUsername ? `${slotLabel} · ${payload.botUsername}` : slotLabel, 80);
+        const botName = (payload.botUsername || 'Unknown').trim();
+        const username = truncate(`${slotLabel} · ${botName}`, 80);
+        const emoji = EMOJI_MAP[payload.kind] || 'ℹ️';
+        const fullTitle = truncate(`${emoji} ${botName} — ${payload.title}`, 256);
+        // Always include core context fields inside every embed so nothing is lost when Discord groups messages or on push banners
+        const coreFields = [
+            { name: 'Bot', value: `\`${botName}\` (${slotLabel})`, inline: true },
+        ];
+        if (payload.serverLabel) {
+            coreFields.push({ name: 'Server', value: `\`${payload.serverLabel}\``, inline: true });
+        }
+        if (payload.ownerIgn) {
+            coreFields.push({ name: 'Controller', value: `\`${payload.ownerIgn}\``, inline: true });
+        }
+        const existingNames = new Set(coreFields.map((f) => f.name.toLowerCase()));
+        const mergedFields = [
+            ...coreFields,
+            ...(payload.fields || []).filter((f) => !existingNames.has(f.name.toLowerCase())),
+        ];
         const mentionUserId = payload.urgent ? this.getMentionUserId() : null;
         const body = {
             username,
@@ -90,10 +122,10 @@ class DiscordNotifier {
             allowed_mentions: mentionUserId ? { parse: [], users: [mentionUserId] } : { parse: [] },
             embeds: [
                 {
-                    title: truncate(payload.title, 256),
+                    title: fullTitle,
                     description: payload.description ? truncate(payload.description, 1500) : undefined,
                     color: COLOR_MAP[payload.kind] ?? 0x3b82f6,
-                    fields: (payload.fields || []).slice(0, 10).map((f) => ({
+                    fields: mergedFields.slice(0, 12).map((f) => ({
                         name: truncate(f.name, 128),
                         value: truncate(f.value, 512),
                         inline: Boolean(f.inline),
@@ -101,8 +133,8 @@ class DiscordNotifier {
                     timestamp: new Date().toISOString(),
                     footer: {
                         text: payload.serverLabel
-                            ? truncate(`CraftBot 24/7 • ${payload.serverLabel}`, 128)
-                            : 'CraftBot 24/7',
+                            ? truncate(`CraftBot 24/7 • ${slotLabel} • ${payload.serverLabel}`, 128)
+                            : `CraftBot 24/7 • ${slotLabel}`,
                     },
                 },
             ],

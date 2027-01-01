@@ -226,6 +226,33 @@ export class BotInstance {
     }
   }
 
+  private formatUptime(startMs: number = this.uptimeStart): string {
+    if (!startMs || startMs <= 0) return '0s';
+    const totalSec = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    if (h > 0) return `${h}h ${m}m ${s}s`;
+    if (m > 0) return `${m}m ${s}s`;
+    return `${s}s`;
+  }
+
+  private getBotSnapshotFields() {
+    const pos = this.bot?.entity?.position;
+    const coordStr = pos ? `${Math.round(pos.x)}, ${Math.round(pos.y)}, ${Math.round(pos.z)}` : 'Unknown';
+    const dim = String(this.bot?.game?.dimension || 'overworld').replace('minecraft:', '');
+    const hp = typeof this.bot?.health === 'number' ? Math.round(this.bot.health * 10) / 10 : null;
+    const food = typeof this.bot?.food === 'number' ? Math.round(this.bot.food) : null;
+    return {
+      coordStr,
+      dim,
+      hp,
+      food,
+      version: String(this.bot?.version || this.config.version || 'auto'),
+      ping: `${(this.bot?.player as any)?.ping ?? 0}ms`,
+    };
+  }
+
   private failFast(error: string) {
     this.status = 'error';
     this.errorMessage = error;
@@ -236,8 +263,10 @@ export class BotInstance {
       slotId: this.userId,
       botUsername: this.config.username,
       serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+      ownerIgn: this.config.ownerIgn,
       title: 'Connection Failed (Fatal Error)',
       description: error,
+      fields: [{ name: 'Version', value: String(this.config.version || 'auto'), inline: true }],
       urgent: true,
     });
   }
@@ -327,23 +356,21 @@ export class BotInstance {
         // Notify Discord Webhook that the bot spawned online
         this.discord.resetCooldown(`${this.userId}:low_hp`);
         this.discord.resetCooldown(`${this.userId}:low_food`);
-        const spawnPos = this.bot?.entity?.position;
+        const snap = this.getBotSnapshotFields();
         this.discord.notify({
           kind: 'online',
           slotId: this.userId,
           botUsername: this.config.username,
           serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+          ownerIgn: this.config.ownerIgn,
           title: 'Bot Online',
-          description: `Spawned into **${this.config.serverIp}:${this.config.serverPort}**`,
+          description: `Spawned and ready on **${this.config.serverIp}:${this.config.serverPort}**.`,
           fields: [
-            { name: 'Version', value: String(this.bot?.version || this.config.version || 'auto'), inline: true },
-            { name: 'Ping', value: `${(this.bot?.player as any)?.ping ?? 0}ms`, inline: true },
-            { name: 'HP / Food', value: `${Math.round(this.bot?.health ?? 20)}/20 • ${Math.round(this.bot?.food ?? 20)}/20`, inline: true },
-            {
-              name: 'Coords',
-              value: spawnPos ? `${Math.round(spawnPos.x)}, ${Math.round(spawnPos.y)}, ${Math.round(spawnPos.z)}` : 'Unknown',
-              inline: true,
-            },
+            { name: 'Version', value: snap.version, inline: true },
+            { name: 'Ping', value: snap.ping, inline: true },
+            { name: 'HP / Food', value: `${snap.hp ?? 20}/20 • ${snap.food ?? 20}/20`, inline: true },
+            { name: 'Coords', value: snap.coordStr, inline: true },
+            { name: 'Dimension', value: snap.dim, inline: true },
           ],
         });
 
@@ -574,12 +601,14 @@ export class BotInstance {
           slotId: this.userId,
           botUsername: this.config.username,
           serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
-          title: 'Low Health Warning',
-          description: `HP dropped to **${Math.round(hp * 10) / 10}/20**.`,
+          ownerIgn: this.config.ownerIgn,
+          title: `Low Health (${Math.round(hp * 10) / 10}/20)`,
+          description: `Bot took damage — check on it before it dies.`,
           fields: [
-            { name: 'Food', value: `${Math.round(food)}/20`, inline: true },
+            { name: 'HP / Food', value: `${Math.round(hp * 10) / 10}/20 • ${Math.round(food)}/20`, inline: true },
             { name: 'Coords', value: coordStr, inline: true },
             { name: 'Dimension', value: String(this.bot.game?.dimension || 'overworld').replace('minecraft:', ''), inline: true },
+            { name: 'Uptime', value: this.formatUptime(), inline: true },
           ],
           urgent: true,
           cooldownKey: `${this.userId}:low_hp`,
@@ -595,9 +624,13 @@ export class BotInstance {
           slotId: this.userId,
           botUsername: this.config.username,
           serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
-          title: 'Low Hunger Warning',
-          description: `Food dropped to **${Math.round(food)}/20** — check bot inventory for food.`,
-          fields: [{ name: 'HP', value: `${Math.round(hp)}/20`, inline: true }],
+          ownerIgn: this.config.ownerIgn,
+          title: `Low Hunger (${Math.round(food)}/20)`,
+          description: `Food is running low — check bot inventory for food.`,
+          fields: [
+            { name: 'HP / Food', value: `${Math.round(hp)}/20 • ${Math.round(food)}/20`, inline: true },
+            { name: 'Coords', value: coordStr, inline: true },
+          ],
           cooldownKey: `${this.userId}:low_food`,
           cooldownMs: 5 * 60 * 1000,
         });
@@ -616,11 +649,13 @@ export class BotInstance {
         slotId: this.userId,
         botUsername: this.config.username,
         serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+        ownerIgn: this.config.ownerIgn,
         title: 'Bot Died',
         description: `Last known position before respawn:`,
         fields: [
           { name: 'Coords', value: coordStr, inline: true },
           { name: 'Dimension', value: dim, inline: true },
+          { name: 'Uptime', value: this.formatUptime(), inline: true },
         ],
         urgent: true,
       });
@@ -691,8 +726,10 @@ export class BotInstance {
             slotId: this.userId,
             botUsername: this.config.username,
             serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+            ownerIgn: this.config.ownerIgn,
             title: 'Unsupported Server Version',
             description: this.errorMessage,
+            fields: [{ name: 'Required Version', value: detectedVersion, inline: true }],
             urgent: true,
           });
           this.destroyBot();
@@ -729,6 +766,7 @@ export class BotInstance {
           slotId: this.userId,
           botUsername: this.config.username,
           serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+          ownerIgn: this.config.ownerIgn,
           title: 'Permanent Kick / Ban / Whitelist',
           description: reasonStr,
           urgent: true,
@@ -764,8 +802,10 @@ export class BotInstance {
           slotId: this.userId,
           botUsername: this.config.username,
           serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+          ownerIgn: this.config.ownerIgn,
           title: 'Connection Failed (Fatal Error)',
           description: classified.message,
+          fields: [{ name: 'Version', value: String(this.config.version || 'auto'), inline: true }],
           urgent: true,
         });
         this.destroyBot();
@@ -961,8 +1001,10 @@ export class BotInstance {
         slotId: this.userId,
         botUsername: this.config.username,
         serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+        ownerIgn: this.config.ownerIgn,
         title: `Mention from ${sender}`,
         description: trimmed,
+        fields: [{ name: 'Player', value: `\`${sender}\``, inline: true }],
         cooldownKey: `${this.userId}:mention`,
         cooldownMs: 10000,
       });
@@ -1129,8 +1171,13 @@ export class BotInstance {
         slotId: this.userId,
         botUsername: this.config.username,
         serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+        ownerIgn: validation.sanitized,
         title: 'Ownership Transferred',
         description: `**${oldOwner}** transferred controller ownership to **${validation.sanitized}**.`,
+        fields: [
+          { name: 'Previous Owner', value: `\`${oldOwner}\``, inline: true },
+          { name: 'New Owner', value: `\`${validation.sanitized}\``, inline: true },
+        ],
       });
       return;
     }
@@ -2372,6 +2419,7 @@ export class BotInstance {
       return;
     }
 
+    const lastUptime = this.formatUptime();
     this.uptimeStart = 0;
     this.destroyBot();
     this.cleanup();
@@ -2403,8 +2451,13 @@ export class BotInstance {
         slotId: this.userId,
         botUsername: this.config.username,
         serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+        ownerIgn: this.config.ownerIgn,
         title: 'Server Offline — Stopped Retrying',
-        description: `Stopped auto-reconnect after 10 minutes (${this.retryCount} attempts).`,
+        description: `Stopped auto-reconnect after 10 minutes without a successful connection.`,
+        fields: [
+          { name: 'Attempts', value: String(this.retryCount), inline: true },
+          { name: 'Last Reason', value: reason, inline: false },
+        ],
         urgent: true,
       });
       return;
@@ -2437,9 +2490,14 @@ export class BotInstance {
         slotId: this.userId,
         botUsername: this.config.username,
         serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
-        title: `Disconnected — Reconnecting (Attempt ${this.retryCount})`,
+        ownerIgn: this.config.ownerIgn,
+        title: `Disconnected — Reconnecting`,
         description: reason,
-        fields: [{ name: 'Retry in', value: `${seconds}s`, inline: true }],
+        fields: [
+          { name: 'Attempt', value: `#${this.retryCount}`, inline: true },
+          { name: 'Retry in', value: `${seconds}s`, inline: true },
+          { name: 'Session Uptime', value: lastUptime, inline: true },
+        ],
       });
     }
     this.broadcastState();
@@ -2501,6 +2559,8 @@ export class BotInstance {
     if (this.isExplicitlyStopped || this.status !== 'online' || !this.bot) return;
 
     const reconnectDelayMs = 8000;
+    const lastUptime = this.formatUptime();
+    const snap = this.getBotSnapshotFields();
     this.status = 'connecting';
     this.errorMessage = `Scheduled ${hours}h RAM refresh — rejoining in 8s...`;
     this.retryCount = 0;
@@ -2515,8 +2575,14 @@ export class BotInstance {
       slotId: this.userId,
       botUsername: this.config.username,
       serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+      ownerIgn: this.config.ownerIgn,
       title: `Scheduled ${hours}h RAM Cleanup`,
       description: 'Releasing cached world/chunk memory and rejoining in 8s.',
+      fields: [
+        { name: 'Uptime', value: lastUptime, inline: true },
+        { name: 'HP / Food', value: `${snap.hp ?? 20}/20 • ${snap.food ?? 20}/20`, inline: true },
+        { name: 'Coords', value: snap.coordStr, inline: true },
+      ],
     });
 
     this.destroyBot();
@@ -2564,6 +2630,8 @@ export class BotInstance {
     this.reconnectStartedAt = 0;
     this.nextRetryAt = 0;
     this.status = 'offline';
+    const lastUptime = this.formatUptime();
+    const snap = this.getBotSnapshotFields();
     this.uptimeStart = 0;
     this.destroyBot();
     this.cleanup();
@@ -2574,8 +2642,13 @@ export class BotInstance {
         slotId: this.userId,
         botUsername: this.config.username,
         serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+        ownerIgn: this.config.ownerIgn,
         title: 'Bot Stopped',
         description: 'Disconnected manually or via `!shutdown bot`.',
+        fields: [
+          { name: 'Session Uptime', value: lastUptime, inline: true },
+          { name: 'Last Coords', value: snap.coordStr, inline: true },
+        ],
       });
     }
     if (this.stateBroadcastInterval) {
