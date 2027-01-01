@@ -188,15 +188,20 @@ class BotManager {
             this.bots.delete(slotOrUserId);
         }
     }
-    stopAll() {
+    async stopAll(reasonLabel) {
         console.log(`[BotManager] Gracefully shutting down ${this.bots.size} active bots...`);
+        const tasks = [];
         for (const [_, bot] of this.bots.entries()) {
             try {
-                bot.stop();
+                tasks.push(bot.stop(reasonLabel));
             }
             catch (e) { }
         }
         this.bots.clear();
+        await Promise.race([
+            Promise.allSettled(tasks),
+            new Promise((resolve) => setTimeout(resolve, 3000)),
+        ]);
     }
     setupMemoryWatchdog() {
         this.watchdog.start(() => {
@@ -215,13 +220,17 @@ class BotManager {
         });
     }
     setupProcessExitHandlers() {
-        const handleExit = () => {
+        let isExiting = false;
+        const handleExit = async (signal) => {
+            if (isExiting)
+                return;
+            isExiting = true;
             this.watchdog.stop();
-            this.stopAll();
+            await this.stopAll(`CraftBot daemon stopped (${signal}).`);
             process.exit(0);
         };
-        process.on('SIGINT', handleExit);
-        process.on('SIGTERM', handleExit);
+        process.on('SIGINT', () => { void handleExit('SIGINT'); });
+        process.on('SIGTERM', () => { void handleExit('SIGTERM'); });
         // Global unhandled crash guards to protect the Node process
         process.on('uncaughtException', (err) => {
             console.error('[UNCAUGHT EXCEPTION]:', err?.message || err);

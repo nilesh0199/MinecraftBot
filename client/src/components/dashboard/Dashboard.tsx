@@ -6,12 +6,23 @@ import { InventoryView, type InventoryItem } from './InventoryView';
 import { ControlPanel } from './ControlPanel';
 import { BotLauncher, type BotLaunchConfig } from './BotLauncher';
 import { sounds } from '../../utils/audio';
+import {
+  clearBackgroundNotification,
+  getSavedBgNotifyPreference,
+  isBackgroundNotifySupported,
+  registerNotificationWorker,
+  requestBackgroundNotifyPermission,
+  saveBgNotifyPreference,
+  showBackgroundNotification,
+} from '../../utils/backgroundNotification';
 import { recordBotUsage, type UserProfile } from '../../utils/storage';
 import {
   Settings,
   Shield,
   Volume2,
   VolumeX,
+  Bell,
+  BellOff,
   Bot as BotIcon,
   RefreshCw,
   Menu,
@@ -60,6 +71,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
     bot_2: 0,
   });
   const [isMuted, setIsMuted] = useState(sounds.isMuted());
+  const [bgNotifyEnabled, setBgNotifyEnabled] = useState<boolean>(() => getSavedBgNotifyPreference());
+  const [bgNotifyStatus, setBgNotifyStatus] = useState<string | null>(null);
+  const bgNotifySupported = isBackgroundNotifySupported();
   const [isEditingOwner, setIsEditingOwner] = useState(false);
   const [ownerInput, setOwnerInput] = useState(userProfile.ownerIgn || 'Player');
 
@@ -142,6 +156,90 @@ export const Dashboard: React.FC<DashboardProps> = ({
       sounds.playClick();
     }
   };
+
+  // Toggle background browser notification (shown ONLY while this UI tab is in the background)
+  const toggleBackgroundNotify = async () => {
+    sounds.playClick();
+    if (!bgNotifySupported) {
+      setBgNotifyStatus('Requires http://127.0.0.1:3001 or HTTPS');
+      return;
+    }
+    if (bgNotifyEnabled) {
+      setBgNotifyEnabled(false);
+      saveBgNotifyPreference(false);
+      setBgNotifyStatus(null);
+      await clearBackgroundNotification();
+      return;
+    }
+    const perm = await requestBackgroundNotifyPermission();
+    if (perm === 'granted') {
+      setBgNotifyEnabled(true);
+      saveBgNotifyPreference(true);
+      setBgNotifyStatus('Active while tab is in background');
+    } else if (perm === 'denied') {
+      setBgNotifyEnabled(false);
+      saveBgNotifyPreference(false);
+      setBgNotifyStatus('Blocked in browser settings');
+    } else {
+      setBgNotifyStatus('Permission not granted');
+    }
+  };
+
+  // Show notification ONLY while this UI tab is hidden in the background and a bot is active
+  const slotsRef = useRef(slots);
+  useEffect(() => {
+    slotsRef.current = slots;
+  }, [slots]);
+
+  useEffect(() => {
+    if (bgNotifyEnabled) {
+      void registerNotificationWorker();
+    }
+  }, [bgNotifyEnabled]);
+
+  useEffect(() => {
+    const syncBackgroundNotification = () => {
+      if (!bgNotifyEnabled) {
+        void clearBackgroundNotification();
+        return;
+      }
+      const s = slotsRef.current;
+      const activeBots = (['bot_1', 'bot_2'] as SlotId[])
+        .map((id, idx) => ({ id, slot: `Slot ${idx + 1}`, data: s[id] }))
+        .filter((entry) => entry.data.botState.status === 'online' || entry.data.botState.status === 'connecting');
+
+      if (document.visibilityState === 'hidden' && activeBots.length > 0) {
+        const names = activeBots
+          .map((b) => `${b.data.botState.username} (${b.data.botState.status.toUpperCase()})`)
+          .join(' • ');
+        void showBackgroundNotification({
+          title: `CraftBot Active — ${names}`,
+          body: 'Tap to reopen and stop cleanly (sends Bye Bye on Discord).',
+        });
+      } else {
+        void clearBackgroundNotification();
+      }
+    };
+
+    document.addEventListener('visibilitychange', syncBackgroundNotification);
+    window.addEventListener('focus', syncBackgroundNotification);
+    return () => {
+      document.removeEventListener('visibilitychange', syncBackgroundNotification);
+      window.removeEventListener('focus', syncBackgroundNotification);
+    };
+  }, [bgNotifyEnabled]);
+
+  // Clear notification immediately if all bots go offline while visible or hidden
+  useEffect(() => {
+    const anyActive =
+      slots.bot_1.botState.status === 'online' ||
+      slots.bot_1.botState.status === 'connecting' ||
+      slots.bot_2.botState.status === 'online' ||
+      slots.bot_2.botState.status === 'connecting';
+    if (!anyActive) {
+      void clearBackgroundNotification();
+    }
+  }, [slots.bot_1.botState.status, slots.bot_2.botState.status]);
 
   // Global keyboard shortcuts (Escape closes mobile drawer, '/' focuses chat)
   useEffect(() => {
@@ -913,6 +1011,27 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 {isMuted ? <VolumeX className="w-4 h-4 shrink-0" /> : <Volume2 className="w-4 h-4 shrink-0" />}
                 <span>{isMuted ? 'Sound FX: Muted' : 'Sound FX: On'}</span>
               </button>
+
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => void toggleBackgroundNotify()}
+                  className={`w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border text-xs font-mono cursor-pointer ${
+                    bgNotifyEnabled
+                      ? 'bg-cyan-950/60 border-cyan-600 text-cyan-200'
+                      : 'bg-slate-900 border-slate-700 text-slate-400'
+                  }`}
+                >
+                  {bgNotifyEnabled ? <Bell className="w-4 h-4 shrink-0" /> : <BellOff className="w-4 h-4 shrink-0" />}
+                  <span>{bgNotifyEnabled ? 'Background Alert: On' : 'Background Alert: Off'}</span>
+                </button>
+                <p className="text-[10px] font-mono text-slate-500 px-0.5 leading-snug">
+                  {bgNotifyStatus ||
+                    (bgNotifySupported
+                      ? 'Shows a notification only while this tab is minimized so you can return & stop cleanly.'
+                      : 'Needs http://127.0.0.1:3001 (on phone) or HTTPS for background notifications.')}
+                </p>
+              </div>
             </div>
 
             <div className="mt-auto pt-3 border-t border-mc-border/60 text-[10px] font-mono text-slate-500 leading-relaxed">
@@ -1148,6 +1267,24 @@ export const Dashboard: React.FC<DashboardProps> = ({
               title={isMuted ? 'Sound FX Muted (Click to enable)' : 'Sound FX Active (Click to mute)'}
             >
               {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+
+            <button
+              onClick={() => void toggleBackgroundNotify()}
+              className={`flex p-1.5 rounded border transition-colors cursor-pointer ${
+                bgNotifyEnabled
+                  ? 'bg-cyan-950/60 border-cyan-600 text-cyan-300'
+                  : 'bg-slate-800 border-slate-700 text-slate-500 hover:text-slate-300'
+              }`}
+              title={
+                bgNotifySupported
+                  ? bgNotifyEnabled
+                    ? 'Background Alert On (shown only while tab is hidden)'
+                    : 'Enable Background Alert (shown only while tab is hidden)'
+                  : 'Background alerts require http://127.0.0.1:3001 or HTTPS'
+              }
+            >
+              {bgNotifyEnabled ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
             </button>
 
             <div className="flex items-center gap-2 text-xs font-mono text-slate-300 bg-[#101115] px-3 py-1.5 border border-mc-border rounded min-w-0 max-w-full">

@@ -25,7 +25,7 @@ const EMOJI_MAP = {
     low_hp: '❤️',
     low_food: '🍗',
     death: '💀',
-    stopped: '⏹️',
+    stopped: '👋',
     owner_changed: '👑',
     mention: '💬',
     test: '✅',

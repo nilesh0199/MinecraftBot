@@ -18,6 +18,8 @@ class BotInstance {
     io;
     status = 'offline';
     uptimeStart = 0;
+    sessionStartedAt = 0;
+    isSilentRamRefresh = false;
     errorMessage = null;
     // Timers & intervals
     antiAfkInterval = null;
@@ -134,6 +136,11 @@ class BotInstance {
         if (isManual) {
             this.retryCount = 0;
             this.reconnectStartedAt = 0;
+            this.sessionStartedAt = Date.now();
+            this.isSilentRamRefresh = false;
+        }
+        else if (this.sessionStartedAt === 0) {
+            this.sessionStartedAt = Date.now();
         }
         this.cancelRetryTimer();
         this.broadcastState();
@@ -217,8 +224,12 @@ class BotInstance {
         };
     }
     failFast(error) {
+        const wasRamRefresh = this.isSilentRamRefresh;
+        this.isSilentRamRefresh = false;
         this.status = 'error';
         this.errorMessage = error;
+        const totalUptime = this.sessionStartedAt > 0 ? this.formatUptime(this.sessionStartedAt) : '0s';
+        this.sessionStartedAt = 0;
         this.broadcastState();
         this.io.to(this.userId).emit('bot-error', { slotId: this.userId, error });
         this.discord.notify({
@@ -227,9 +238,12 @@ class BotInstance {
             botUsername: this.config.username,
             serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
             ownerIgn: this.config.ownerIgn,
-            title: 'Connection Failed (Fatal Error)',
-            description: error,
-            fields: [{ name: 'Version', value: String(this.config.version || 'auto'), inline: true }],
+            title: wasRamRefresh ? '3h RAM Refresh Failed' : 'Connection Failed (Fatal Error)',
+            description: wasRamRefresh ? `Scheduled 3h RAM cleanup reconnect was interrupted: ${error}` : error,
+            fields: [
+                { name: 'Version', value: String(this.config.version || 'auto'), inline: true },
+                { name: 'Total Uptime', value: totalUptime, inline: true },
+            ],
             urgent: true,
         });
     }
@@ -309,27 +323,33 @@ class BotInstance {
                 this.startInGameWatchdog();
                 // Schedule proactive memory-cleanup reconnect (default: every 3 hours, configurable via PROACTIVE_RECONNECT_HOURS)
                 this.scheduleProactiveReconnect();
-                // Notify Discord Webhook that the bot spawned online
+                // Notify Discord Webhook when spawned (stay silent on a normal scheduled 3h RAM refresh)
                 this.discord.resetCooldown(`${this.userId}:low_hp`);
                 this.discord.resetCooldown(`${this.userId}:low_food`);
-                const snap = this.getBotSnapshotFields();
-                this.discord.notify({
-                    kind: 'online',
-                    slotId: this.userId,
-                    botUsername: this.config.username,
-                    serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
-                    ownerIgn: this.config.ownerIgn,
-                    title: 'Bot Online',
-                    description: `Spawned and ready on **${this.config.serverIp}:${this.config.serverPort}**.`,
-                    fields: [
-                        { name: 'Health', value: `❤️ ${snap.hp ?? 20}/20`, inline: true },
-                        { name: 'Hunger', value: `🍗 ${snap.food ?? 20}/20`, inline: true },
-                        { name: 'Ping', value: snap.ping, inline: true },
-                        { name: 'Coords', value: snap.coordStr, inline: true },
-                        { name: 'Dimension', value: snap.dim, inline: true },
-                        { name: 'Version', value: snap.version, inline: true },
-                    ],
-                });
+                if (this.isSilentRamRefresh) {
+                    this.isSilentRamRefresh = false;
+                    console.log(`[Bot ${this.config.username}] Silent 3h RAM-cleanup refresh complete — back online!`);
+                }
+                else {
+                    const snap = this.getBotSnapshotFields();
+                    this.discord.notify({
+                        kind: 'online',
+                        slotId: this.userId,
+                        botUsername: this.config.username,
+                        serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+                        ownerIgn: this.config.ownerIgn,
+                        title: 'Bot Online',
+                        description: `Spawned and ready on **${this.config.serverIp}:${this.config.serverPort}**.`,
+                        fields: [
+                            { name: 'Health', value: `❤️ ${snap.hp ?? 20}/20`, inline: true },
+                            { name: 'Hunger', value: `🍗 ${snap.food ?? 20}/20`, inline: true },
+                            { name: 'Ping', value: snap.ping, inline: true },
+                            { name: 'Coords', value: snap.coordStr, inline: true },
+                            { name: 'Dimension', value: snap.dim, inline: true },
+                            { name: 'Version', value: snap.version, inline: true },
+                        ],
+                    });
+                }
                 // Setup pathfinder movements with anti-cheat safe defaults & door navigation
                 if (this.bot) {
                     const defaultMove = new mineflayer_pathfinder_1.Movements(this.bot);
@@ -657,6 +677,9 @@ class BotInstance {
             if (detectedVersion) {
                 const versionCheck = (0, versionUtils_1.checkVersionSupport)(detectedVersion);
                 if (!versionCheck.supported) {
+                    const totalUptime = this.sessionStartedAt > 0 ? this.formatUptime(this.sessionStartedAt) : '0s';
+                    this.isSilentRamRefresh = false;
+                    this.sessionStartedAt = 0;
                     console.warn(`[Bot ${this.config.username}] Server requires unsupported version ${detectedVersion}. Disabling auto-reconnect.`);
                     this.status = 'error';
                     this.uptimeStart = 0;
@@ -673,7 +696,10 @@ class BotInstance {
                         ownerIgn: this.config.ownerIgn,
                         title: 'Unsupported Server Version',
                         description: this.errorMessage,
-                        fields: [{ name: 'Required Version', value: detectedVersion, inline: true }],
+                        fields: [
+                            { name: 'Required Version', value: detectedVersion, inline: true },
+                            { name: 'Total Uptime', value: totalUptime, inline: true },
+                        ],
                         urgent: true,
                     });
                     this.destroyBot();
@@ -695,6 +721,9 @@ class BotInstance {
             // Check if kick is permanent ban or whitelist rejection
             const isPermanent = validator_1.SecurityValidator.isBanOrPermanentKick(reasonStr);
             if (isPermanent) {
+                const totalUptime = this.sessionStartedAt > 0 ? this.formatUptime(this.sessionStartedAt) : '0s';
+                this.isSilentRamRefresh = false;
+                this.sessionStartedAt = 0;
                 console.warn(`[Bot ${this.config.username}] Server issued ban/whitelist kick. Auto-reconnect permanently disabled.`);
                 this.status = 'error';
                 this.uptimeStart = 0;
@@ -711,6 +740,7 @@ class BotInstance {
                     ownerIgn: this.config.ownerIgn,
                     title: 'Permanent Kick / Ban / Whitelist',
                     description: reasonStr,
+                    fields: [{ name: 'Total Uptime', value: totalUptime, inline: true }],
                     urgent: true,
                 });
                 this.destroyBot();
@@ -2306,6 +2336,10 @@ class BotInstance {
         if (elapsedMs >= this.maxReconnectDurationMs) {
             // 10-Minute Retry Window Reached: Server is shut down / offline.
             // Stop the reconnection loop cleanly so it does not loop forever while server is off.
+            const wasRamRefresh = this.isSilentRamRefresh;
+            this.isSilentRamRefresh = false;
+            const totalUptime = this.sessionStartedAt > 0 ? this.formatUptime(this.sessionStartedAt) : lastUptime;
+            this.sessionStartedAt = 0;
             this.status = 'offline';
             this.nextRetryAt = 0;
             this.reconnectStartedAt = 0;
@@ -2326,9 +2360,10 @@ class BotInstance {
                 botUsername: this.config.username,
                 serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
                 ownerIgn: this.config.ownerIgn,
-                title: 'Server Offline — Stopped Retrying',
+                title: wasRamRefresh ? '3h RAM Refresh Interrupted — Server Offline' : 'Server Offline — Stopped Retrying',
                 description: `Stopped auto-reconnect after 10 minutes without a successful connection.`,
                 fields: [
+                    { name: 'Total Uptime', value: totalUptime, inline: true },
                     { name: 'Attempts', value: String(this.retryCount), inline: true },
                     { name: 'Last Reason', value: reason, inline: false },
                 ],
@@ -2357,18 +2392,22 @@ class BotInstance {
         console.log(`[Bot ${this.config.username}] ${reason}. Reconnecting in ${seconds}s (Attempt ${this.retryCount})...`);
         this.emitChatMessage(`⚠️ ${reason} - Reconnecting in ${seconds}s (Attempt ${this.retryCount})...`, undefined, true);
         if (this.discord.shouldRelayReconnectAttempt(this.retryCount)) {
+            const wasRamRefresh = this.isSilentRamRefresh;
+            if (wasRamRefresh) {
+                this.isSilentRamRefresh = false;
+            }
             this.discord.notify({
                 kind: 'reconnecting',
                 slotId: this.userId,
                 botUsername: this.config.username,
                 serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
                 ownerIgn: this.config.ownerIgn,
-                title: `Disconnected — Reconnecting`,
-                description: reason,
+                title: wasRamRefresh ? '3h RAM Refresh Interrupted — Reconnecting' : 'Disconnected — Reconnecting',
+                description: wasRamRefresh ? `Scheduled 3h RAM cleanup reconnect failed: ${reason}` : reason,
                 fields: [
                     { name: 'Attempt', value: `#${this.retryCount}`, inline: true },
                     { name: 'Retry in', value: `${seconds}s`, inline: true },
-                    { name: 'Session Uptime', value: lastUptime, inline: true },
+                    { name: 'Total Uptime', value: this.sessionStartedAt > 0 ? this.formatUptime(this.sessionStartedAt) : lastUptime, inline: true },
                 ],
             });
         }
@@ -2429,32 +2468,15 @@ class BotInstance {
         if (this.isExplicitlyStopped || this.status !== 'online' || !this.bot)
             return;
         const reconnectDelayMs = 8000;
-        const lastUptime = this.formatUptime();
-        const snap = this.getBotSnapshotFields();
+        this.isSilentRamRefresh = true;
         this.status = 'connecting';
         this.errorMessage = `Scheduled ${hours}h RAM refresh — rejoining in 8s...`;
         this.retryCount = 0;
         this.reconnectStartedAt = 0;
         this.uptimeStart = 0;
         this.nextRetryAt = Date.now() + reconnectDelayMs;
-        console.log(`[Bot ${this.config.username}] Scheduled ${hours}h RAM-cleanup reconnect. Rejoining in 8s...`);
+        console.log(`[Bot ${this.config.username}] Scheduled ${hours}h RAM-cleanup reconnect (silent on Discord unless interrupted). Rejoining in 8s...`);
         this.emitChatMessage(`🧹 Scheduled ${hours}h memory cleanup — rejoining in 8s...`, undefined, true);
-        this.discord.notify({
-            kind: 'ram_refresh',
-            slotId: this.userId,
-            botUsername: this.config.username,
-            serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
-            ownerIgn: this.config.ownerIgn,
-            title: `Scheduled ${hours}h RAM Cleanup`,
-            description: 'Releasing cached world/chunk memory and rejoining in 8s.',
-            fields: [
-                { name: 'Health', value: `❤️ ${snap.hp ?? 20}/20`, inline: true },
-                { name: 'Hunger', value: `🍗 ${snap.food ?? 20}/20`, inline: true },
-                { name: 'Uptime', value: lastUptime, inline: true },
-                { name: 'Coords', value: snap.coordStr, inline: true },
-                { name: 'Dimension', value: snap.dim, inline: true },
-            ],
-        });
         this.destroyBot();
         this.cleanup({ preserveDisconnectTimer: true });
         // Free released world/chunk objects immediately when Node runs with --expose-gc (e.g. start:phone)
@@ -2489,39 +2511,51 @@ class BotInstance {
     /**
      * Clean up and stop bot with complete resource detachment
      */
-    stop() {
+    stop(reasonLabel) {
         const wasActive = this.status === 'online' || this.status === 'connecting';
         this.isExplicitlyStopped = true;
+        this.isSilentRamRefresh = false;
         this.cancelRetryTimer();
         this.retryCount = 0;
         this.reconnectStartedAt = 0;
         this.nextRetryAt = 0;
         this.status = 'offline';
-        const lastUptime = this.formatUptime();
+        const currentUptime = this.formatUptime();
+        const totalUptime = this.sessionStartedAt > 0 ? this.formatUptime(this.sessionStartedAt) : currentUptime;
         const snap = this.getBotSnapshotFields();
         this.uptimeStart = 0;
+        this.sessionStartedAt = 0;
         this.destroyBot();
         this.cleanup();
         this.broadcastState();
+        let noticePromise = Promise.resolve();
         if (wasActive) {
-            this.discord.notify({
+            const fields = [
+                { name: 'Total Uptime', value: totalUptime, inline: true },
+            ];
+            if (currentUptime !== '0s' && currentUptime !== totalUptime) {
+                fields.push({ name: 'Last Connection', value: currentUptime, inline: true });
+            }
+            fields.push({ name: 'Last Coords', value: snap.coordStr, inline: true });
+            fields.push({ name: 'Dimension', value: snap.dim, inline: true });
+            noticePromise = this.discord
+                .send({
                 kind: 'stopped',
                 slotId: this.userId,
                 botUsername: this.config.username,
                 serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
                 ownerIgn: this.config.ownerIgn,
-                title: 'Bot Stopped',
-                description: 'Disconnected manually or via `!shutdown bot`.',
-                fields: [
-                    { name: 'Session Uptime', value: lastUptime, inline: true },
-                    { name: 'Last Coords', value: snap.coordStr, inline: true },
-                ],
-            });
+                title: 'Bye Bye! Disconnected',
+                description: reasonLabel || 'Bot was disconnected by owner from dashboard or `!shutdown bot`.',
+                fields,
+            })
+                .catch(() => { });
         }
         if (this.stateBroadcastInterval) {
             clearInterval(this.stateBroadcastInterval);
             this.stateBroadcastInterval = null;
         }
+        return noticePromise.then(() => undefined);
     }
     cleanup(options) {
         if (this.proactiveReconnectTimer) {
