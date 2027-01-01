@@ -1,0 +1,182 @@
+export type DiscordAlertKind =
+  | 'online'
+  | 'reconnecting'
+  | 'offline_timeout'
+  | 'ram_refresh'
+  | 'fatal_error'
+  | 'low_hp'
+  | 'low_food'
+  | 'death'
+  | 'stopped'
+  | 'owner_changed'
+  | 'mention'
+  | 'test';
+
+export interface DiscordAlertPayload {
+  kind: DiscordAlertKind;
+  slotId?: string;
+  botUsername: string;
+  serverLabel?: string;
+  title: string;
+  description?: string;
+  fields?: Array<{ name: string; value: string; inline?: boolean }>;
+  urgent?: boolean;
+  cooldownKey?: string;
+  cooldownMs?: number;
+}
+
+const DISCORD_WEBHOOK_REGEX =
+  /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+$/i;
+
+const COLOR_MAP: Record<DiscordAlertKind, number> = {
+  online: 0x22c55e,
+  reconnecting: 0xf59e0b,
+  offline_timeout: 0xef4444,
+  ram_refresh: 0x3b82f6,
+  fatal_error: 0xef4444,
+  low_hp: 0xef4444,
+  low_food: 0xf59e0b,
+  death: 0xb91c1c,
+  stopped: 0x64748b,
+  owner_changed: 0xa855f7,
+  mention: 0x06b6d4,
+  test: 0x22c55e,
+};
+
+function truncate(text: string, max: number): string {
+  const str = String(text ?? '');
+  return str.length > max ? `${str.slice(0, max - 1)}…` : str;
+}
+
+/**
+ * Lightweight one-way Discord Webhook notifier (zero external packages, ~0 MB extra RAM).
+ * Reads DISCORD_WEBHOOK_URL, DISCORD_MENTION_USER_ID, and DISCORD_RELAY_MENTIONS from env.
+ * Never logs the secret webhook URL.
+ */
+export class DiscordNotifier {
+  private static instance: DiscordNotifier;
+  private cooldowns: Map<string, number> = new Map();
+
+  public static getInstance(): DiscordNotifier {
+    if (!DiscordNotifier.instance) {
+      DiscordNotifier.instance = new DiscordNotifier();
+    }
+    return DiscordNotifier.instance;
+  }
+
+  public getWebhookUrl(): string | null {
+    const raw = (process.env.DISCORD_WEBHOOK_URL || '').trim();
+    if (!raw) return null;
+    if (!DISCORD_WEBHOOK_REGEX.test(raw)) return null;
+    return raw;
+  }
+
+  public isConfigured(): boolean {
+    return this.getWebhookUrl() !== null;
+  }
+
+  public isMentionRelayEnabled(): boolean {
+    const raw = (process.env.DISCORD_RELAY_MENTIONS || '').trim().toLowerCase();
+    if (raw === 'false' || raw === '0' || raw === 'no') return false;
+    return true;
+  }
+
+  private getMentionUserId(): string | null {
+    const raw = (process.env.DISCORD_MENTION_USER_ID || '').trim();
+    return /^\d{15,22}$/.test(raw) ? raw : null;
+  }
+
+  public shouldRelayReconnectAttempt(attempt: number): boolean {
+    if (attempt <= 1) return true;
+    if (attempt === 5) return true;
+    return attempt > 0 && attempt % 10 === 0;
+  }
+
+  public resetCooldown(cooldownKey: string) {
+    this.cooldowns.delete(cooldownKey);
+  }
+
+  public notify(payload: DiscordAlertPayload): void {
+    void this.send(payload);
+  }
+
+  public async send(payload: DiscordAlertPayload): Promise<{ sent: boolean; status?: number; reason?: string }> {
+    const webhookUrl = this.getWebhookUrl();
+    if (!webhookUrl) {
+      return { sent: false, reason: 'DISCORD_WEBHOOK_URL not configured or invalid' };
+    }
+
+    if (payload.cooldownKey && payload.cooldownMs && payload.cooldownMs > 0) {
+      const now = Date.now();
+      const lastSent = this.cooldowns.get(payload.cooldownKey) || 0;
+      if (now - lastSent < payload.cooldownMs) {
+        return { sent: false, reason: 'cooldown' };
+      }
+      this.cooldowns.set(payload.cooldownKey, now);
+    }
+
+    const slotLabel = payload.slotId === 'bot_2' ? 'Slot 2' : payload.slotId === 'bot_1' ? 'Slot 1' : 'CraftBot';
+    const username = truncate(
+      payload.botUsername ? `${slotLabel} · ${payload.botUsername}` : slotLabel,
+      80
+    );
+
+    const mentionUserId = payload.urgent ? this.getMentionUserId() : null;
+    const body: Record<string, any> = {
+      username,
+      // Explicitly block @everyone / @here / role pings — only allow the configured owner user ID on urgent alerts
+      allowed_mentions: mentionUserId ? { parse: [], users: [mentionUserId] } : { parse: [] },
+      embeds: [
+        {
+          title: truncate(payload.title, 256),
+          description: payload.description ? truncate(payload.description, 1500) : undefined,
+          color: COLOR_MAP[payload.kind] ?? 0x3b82f6,
+          fields: (payload.fields || []).slice(0, 10).map((f) => ({
+            name: truncate(f.name, 128),
+            value: truncate(f.value, 512),
+            inline: Boolean(f.inline),
+          })),
+          timestamp: new Date().toISOString(),
+          footer: {
+            text: payload.serverLabel
+              ? truncate(`CraftBot 24/7 • ${payload.serverLabel}`, 128)
+              : 'CraftBot 24/7',
+          },
+        },
+      ],
+    };
+
+    if (mentionUserId) {
+      body.content = `<@${mentionUserId}>`;
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+
+    try {
+      const res = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+
+      if (res.status === 429) {
+        console.warn('[Discord] Webhook rate-limited (HTTP 429). Alert skipped.');
+        return { sent: false, status: 429, reason: 'rate_limited' };
+      }
+
+      if (!res.ok) {
+        console.warn(`[Discord] Webhook returned HTTP ${res.status}.`);
+        return { sent: false, status: res.status, reason: `http_${res.status}` };
+      }
+
+      return { sent: true, status: res.status };
+    } catch (err: any) {
+      console.warn('[Discord] Failed to deliver webhook alert:', err?.name === 'AbortError' ? 'timeout' : (err?.message || err));
+      return { sent: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network_error' };
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+}

@@ -6,6 +6,7 @@ import { plugin as autoEat } from 'mineflayer-auto-eat';
 import { Server as SocketServer } from 'socket.io';
 import { SecurityValidator } from '../security/validator';
 import { GroqChatService } from '../ai/GroqChatService';
+import { DiscordNotifier } from '../notifications/DiscordNotifier';
 import {
   checkVersionSupport,
   classifyConnectionError,
@@ -78,6 +79,7 @@ export class BotInstance {
   public onUsernameChanged?: (newUsername: string) => void;
   private tempLeaveTimer: NodeJS.Timeout | null = null;
   private groqService = GroqChatService.getInstance();
+  private discord = DiscordNotifier.getInstance();
   private afkDirectionIndex: number = 0;
   private afkCenterPosition: any = null;
 
@@ -229,6 +231,15 @@ export class BotInstance {
     this.errorMessage = error;
     this.broadcastState();
     this.io.to(this.userId).emit('bot-error', { slotId: this.userId, error });
+    this.discord.notify({
+      kind: 'fatal_error',
+      slotId: this.userId,
+      botUsername: this.config.username,
+      serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+      title: 'Connection Failed (Fatal Error)',
+      description: error,
+      urgent: true,
+    });
   }
 
   private setupListeners() {
@@ -312,6 +323,29 @@ export class BotInstance {
 
         // Schedule proactive memory-cleanup reconnect (default: every 3 hours, configurable via PROACTIVE_RECONNECT_HOURS)
         this.scheduleProactiveReconnect();
+
+        // Notify Discord Webhook that the bot spawned online
+        this.discord.resetCooldown(`${this.userId}:low_hp`);
+        this.discord.resetCooldown(`${this.userId}:low_food`);
+        const spawnPos = this.bot?.entity?.position;
+        this.discord.notify({
+          kind: 'online',
+          slotId: this.userId,
+          botUsername: this.config.username,
+          serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+          title: 'Bot Online',
+          description: `Spawned into **${this.config.serverIp}:${this.config.serverPort}**`,
+          fields: [
+            { name: 'Version', value: String(this.bot?.version || this.config.version || 'auto'), inline: true },
+            { name: 'Ping', value: `${(this.bot?.player as any)?.ping ?? 0}ms`, inline: true },
+            { name: 'HP / Food', value: `${Math.round(this.bot?.health ?? 20)}/20 • ${Math.round(this.bot?.food ?? 20)}/20`, inline: true },
+            {
+              name: 'Coords',
+              value: spawnPos ? `${Math.round(spawnPos.x)}, ${Math.round(spawnPos.y)}, ${Math.round(spawnPos.z)}` : 'Unknown',
+              inline: true,
+            },
+          ],
+        });
 
         // Setup pathfinder movements with anti-cheat safe defaults & door navigation
         if (this.bot) {
@@ -526,6 +560,70 @@ export class BotInstance {
     // Health & Hunger updates
     this.bot.on('health', () => {
       this.broadcastState();
+      if (this.status !== 'online' || !this.bot) return;
+      const hp = typeof this.bot.health === 'number' ? this.bot.health : 20;
+      const food = typeof this.bot.food === 'number' ? this.bot.food : 20;
+      const pos = this.bot.entity?.position;
+      const coordStr = pos ? `${Math.round(pos.x)}, ${Math.round(pos.y)}, ${Math.round(pos.z)}` : 'Unknown';
+
+      if (hp >= 12) {
+        this.discord.resetCooldown(`${this.userId}:low_hp`);
+      } else if (hp > 0 && hp <= 6) {
+        this.discord.notify({
+          kind: 'low_hp',
+          slotId: this.userId,
+          botUsername: this.config.username,
+          serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+          title: 'Low Health Warning',
+          description: `HP dropped to **${Math.round(hp * 10) / 10}/20**.`,
+          fields: [
+            { name: 'Food', value: `${Math.round(food)}/20`, inline: true },
+            { name: 'Coords', value: coordStr, inline: true },
+            { name: 'Dimension', value: String(this.bot.game?.dimension || 'overworld').replace('minecraft:', ''), inline: true },
+          ],
+          urgent: true,
+          cooldownKey: `${this.userId}:low_hp`,
+          cooldownMs: 2 * 60 * 1000,
+        });
+      }
+
+      if (food >= 14) {
+        this.discord.resetCooldown(`${this.userId}:low_food`);
+      } else if (food <= 6) {
+        this.discord.notify({
+          kind: 'low_food',
+          slotId: this.userId,
+          botUsername: this.config.username,
+          serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+          title: 'Low Hunger Warning',
+          description: `Food dropped to **${Math.round(food)}/20** — check bot inventory for food.`,
+          fields: [{ name: 'HP', value: `${Math.round(hp)}/20`, inline: true }],
+          cooldownKey: `${this.userId}:low_food`,
+          cooldownMs: 5 * 60 * 1000,
+        });
+      }
+    });
+
+    // Death Alert
+    this.bot.on('death', () => {
+      const pos = this.bot?.entity?.position;
+      const coordStr = pos ? `${Math.round(pos.x)}, ${Math.round(pos.y)}, ${Math.round(pos.z)}` : 'Unknown';
+      const dim = String(this.bot?.game?.dimension || 'overworld').replace('minecraft:', '');
+      console.warn(`[Bot ${this.config.username}] Bot died at ${coordStr} (${dim}).`);
+      this.emitChatMessage(`💀 Bot died at ${coordStr} (${dim}).`, undefined, true);
+      this.discord.notify({
+        kind: 'death',
+        slotId: this.userId,
+        botUsername: this.config.username,
+        serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+        title: 'Bot Died',
+        description: `Last known position before respawn:`,
+        fields: [
+          { name: 'Coords', value: coordStr, inline: true },
+          { name: 'Dimension', value: dim, inline: true },
+        ],
+        urgent: true,
+      });
     });
 
     // Inventory Updates
@@ -588,6 +686,15 @@ export class BotInstance {
           this.cancelRetryTimer();
           this.broadcastState();
           this.io.to(this.userId).emit('bot-error', { slotId: this.userId, error: this.errorMessage });
+          this.discord.notify({
+            kind: 'fatal_error',
+            slotId: this.userId,
+            botUsername: this.config.username,
+            serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+            title: 'Unsupported Server Version',
+            description: this.errorMessage,
+            urgent: true,
+          });
           this.destroyBot();
           this.cleanup();
           return;
@@ -617,6 +724,15 @@ export class BotInstance {
         this.cancelRetryTimer();
         this.broadcastState();
         this.io.to(this.userId).emit('bot-error', { slotId: this.userId, error: `Kicked: ${reasonStr}` });
+        this.discord.notify({
+          kind: 'fatal_error',
+          slotId: this.userId,
+          botUsername: this.config.username,
+          serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+          title: 'Permanent Kick / Ban / Whitelist',
+          description: reasonStr,
+          urgent: true,
+        });
         this.destroyBot();
         this.cleanup();
         return;
@@ -643,6 +759,15 @@ export class BotInstance {
         this.cancelRetryTimer();
         this.broadcastState();
         this.io.to(this.userId).emit('bot-error', { slotId: this.userId, error: classified.message });
+        this.discord.notify({
+          kind: 'fatal_error',
+          slotId: this.userId,
+          botUsername: this.config.username,
+          serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+          title: 'Connection Failed (Fatal Error)',
+          description: classified.message,
+          urgent: true,
+        });
         this.destroyBot();
         this.cleanup();
         return;
@@ -830,6 +955,19 @@ export class BotInstance {
     const botNameLower = this.config.username.trim().toLowerCase();
     const isMention = lower.includes(botNameLower) || lower.includes('@' + botNameLower);
 
+    if (isMention && !trimmed.startsWith('!') && this.discord.isMentionRelayEnabled()) {
+      this.discord.notify({
+        kind: 'mention',
+        slotId: this.userId,
+        botUsername: this.config.username,
+        serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+        title: `Mention from ${sender}`,
+        description: trimmed,
+        cooldownKey: `${this.userId}:mention`,
+        cooldownMs: 10000,
+      });
+    }
+
     // Throttle commands to prevent chat spam (min 1 second between replies)
     const now = Date.now();
     if (now - this.lastInGameCommandTime < 1000) return;
@@ -986,6 +1124,14 @@ export class BotInstance {
       this.broadcastState();
       this.io.to(this.userId).emit('owner-updated', { slotId: this.userId, newOwner: validation.sanitized });
       this.bot.chat(`👑 [Ownership Transferred] ${oldOwner} transferred bot ownership to <${validation.sanitized}>!`);
+      this.discord.notify({
+        kind: 'owner_changed',
+        slotId: this.userId,
+        botUsername: this.config.username,
+        serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+        title: 'Ownership Transferred',
+        description: `**${oldOwner}** transferred controller ownership to **${validation.sanitized}**.`,
+      });
       return;
     }
 
@@ -2252,6 +2398,15 @@ export class BotInstance {
         serverPort: this.config.serverPort,
         attempts: this.retryCount,
       });
+      this.discord.notify({
+        kind: 'offline_timeout',
+        slotId: this.userId,
+        botUsername: this.config.username,
+        serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+        title: 'Server Offline — Stopped Retrying',
+        description: `Stopped auto-reconnect after 10 minutes (${this.retryCount} attempts).`,
+        urgent: true,
+      });
       return;
     }
 
@@ -2276,6 +2431,17 @@ export class BotInstance {
     this.errorMessage = reason;
     console.log(`[Bot ${this.config.username}] ${reason}. Reconnecting in ${seconds}s (Attempt ${this.retryCount})...`);
     this.emitChatMessage(`⚠️ ${reason} - Reconnecting in ${seconds}s (Attempt ${this.retryCount})...`, undefined, true);
+    if (this.discord.shouldRelayReconnectAttempt(this.retryCount)) {
+      this.discord.notify({
+        kind: 'reconnecting',
+        slotId: this.userId,
+        botUsername: this.config.username,
+        serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+        title: `Disconnected — Reconnecting (Attempt ${this.retryCount})`,
+        description: reason,
+        fields: [{ name: 'Retry in', value: `${seconds}s`, inline: true }],
+      });
+    }
     this.broadcastState();
 
     this.retryTimer = setTimeout(() => {
@@ -2344,6 +2510,14 @@ export class BotInstance {
 
     console.log(`[Bot ${this.config.username}] Scheduled ${hours}h RAM-cleanup reconnect. Rejoining in 8s...`);
     this.emitChatMessage(`🧹 Scheduled ${hours}h memory cleanup — rejoining in 8s...`, undefined, true);
+    this.discord.notify({
+      kind: 'ram_refresh',
+      slotId: this.userId,
+      botUsername: this.config.username,
+      serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+      title: `Scheduled ${hours}h RAM Cleanup`,
+      description: 'Releasing cached world/chunk memory and rejoining in 8s.',
+    });
 
     this.destroyBot();
     this.cleanup({ preserveDisconnectTimer: true });
@@ -2383,6 +2557,7 @@ export class BotInstance {
    * Clean up and stop bot with complete resource detachment
    */
   public stop() {
+    const wasActive = this.status === 'online' || this.status === 'connecting';
     this.isExplicitlyStopped = true;
     this.cancelRetryTimer();
     this.retryCount = 0;
@@ -2393,6 +2568,16 @@ export class BotInstance {
     this.destroyBot();
     this.cleanup();
     this.broadcastState();
+    if (wasActive) {
+      this.discord.notify({
+        kind: 'stopped',
+        slotId: this.userId,
+        botUsername: this.config.username,
+        serverLabel: `${this.config.serverIp}:${this.config.serverPort}`,
+        title: 'Bot Stopped',
+        description: 'Disconnected manually or via `!shutdown bot`.',
+      });
+    }
     if (this.stateBroadcastInterval) {
       clearInterval(this.stateBroadcastInterval);
       this.stateBroadcastInterval = null;

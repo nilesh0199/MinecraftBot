@@ -8,9 +8,11 @@ import path from 'path';
 import dotenv from 'dotenv';
 import { BotManager } from './bot/BotManager';
 import { getSupportedVersionsInfo } from './bot/versionUtils';
+import { DiscordNotifier } from './notifications/DiscordNotifier';
 import { RateLimiter, SecurityValidator } from './security/validator';
 import { SlotId } from './storage/slotStorage';
 
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 dotenv.config();
 
 const isTermuxOrAndroid =
@@ -594,6 +596,11 @@ server.listen(PORT, '0.0.0.0', () => {
   }
   console.log(` Health check:    http://127.0.0.1:${activePort}/health`);
   console.log(` Dual-Bot Slot System: Active & Online`);
+  if (DiscordNotifier.getInstance().isConfigured()) {
+    console.log(` Discord Webhook: Enabled`);
+  } else if (process.env.DISCORD_WEBHOOK_URL) {
+    console.warn(` Discord Webhook: Disabled (invalid DISCORD_WEBHOOK_URL format)`);
+  }
   console.log(` (Safe to close browser UI — bots keep running)`);
   console.log(`===============================================`);
 

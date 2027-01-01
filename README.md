@@ -33,6 +33,7 @@ A self-hosted, headless Minecraft Java AFK bot platform with a mobile-first, Min
   - **Move / Swap** click-to-place slot picker, hotbar quick-move (`1`–`9`), exact-slot **Drop 1 / Half / All**, **Equip** (`hand`, `off-hand`, armor slots), **Eat**, **Use**, and **Share in Chat**, with inline toast feedback.
 - **Smart Door & Gate Navigation**: While following a player (`!follow`), automatically opens wooden doors, trapdoors, and fence gates and closes them behind itself.
 - **Groq AI Chat Companion (Optional)**: Fast Llama-powered responses in English, Hindi, and Hinglish when players use `!chat <message>` or mention `@<botname>` (requires `GROQ_API_KEY`).
+- **Discord Webhook Alerts (Optional, Zero Extra RAM)**: One-way color-coded embeds for online, kicked/reconnecting (throttled), 10-min offline give-up, 3h RAM refresh, fatal version/online-mode/ban errors, low HP/food, death (with coords), `!transfer`, manual stop, and throttled `@botname` mentions (never allows `@everyone` pings). Configure via `.env`.
 - **Bed Sleeping & Night-Skip**: `!sleep` walks to the nearest bed (24-block radius); `!nightskip` leaves for 60 seconds so players can sleep through the night, then rejoins automatically.
 - **Browser-Only Bot Rename**: Click **✏️ Change** beside the bot username in the dashboard HUD to switch identities and auto-rejoin in 10 seconds. (In-game `!rename` / `!name` commands are intentionally disabled.)
 
@@ -171,6 +172,9 @@ Copy [`.env.example`](./.env.example) to `.env` and adjust as needed:
 | `WATCHDOG_MAX_RSS_MB` | `420` (Termux), `550` (other) | Memory watchdog RSS limit (MB) |
 | `WATCHDOG_MAX_HEAP_MB` | `320` (Termux), `450` (other) | Memory watchdog heap limit (MB) |
 | `PROACTIVE_RECONNECT_HOURS` | `3` | Scheduled RAM-cleanup reconnect interval in hours (`0` to disable) |
+| `DISCORD_WEBHOOK_URL` | *(empty)* | Optional Discord webhook URL for one-way status/error/death alerts (keep secret in `.env`) |
+| `DISCORD_MENTION_USER_ID` | *(empty)* | Optional numeric Discord User ID to `@ping` only on urgent alerts |
+| `DISCORD_RELAY_MENTIONS` | `true` | Set `false` to disable forwarding in-game `@botname` mentions to Discord |
 
 ---
 
