@@ -227,12 +227,11 @@ class WidgetBurstService : Service() {
                     if (fetched != null) {
                         wakingUntilMs.set(0L)
                         wakingTimedOut.set(false)
-                        val initialDeck = parseDeck(fetched)
-                        if (initialDeck != null) {
-                            currentSnapshot = initialDeck
+                        parseDeck(fetched)?.let { nonNullDeck ->
+                            currentSnapshot = nonNullDeck
                             // Complete cold 1-tap START once the Termux daemon finishes booting
                             if (pendingStartSlotIds.isNotEmpty() && !actionInFlight.get()) {
-                                var activeDeck = initialDeck
+                                var activeDeck: DeckSnapshot = nonNullDeck
                                 val toStart = pendingStartSlotIds.toList()
                                 for (slotId in toStart) {
                                     pendingStartSlotIds.remove(slotId)
