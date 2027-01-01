@@ -23,7 +23,11 @@ Deploy CraftBot 24/7 on **Render.com** (Free Tier) and keep it running with **Up
    - **Start Command**: `npm start`
    - **Plan**: `Free`
 4. Under **Health Check Path**, enter `/health`.
-5. *(Optional)* Add Environment Variable `GROQ_API_KEY` from [console.groq.com](https://console.groq.com/keys) for AI in-game chat.
+5. *(Optional)* Add Environment Variables from [`.env.example`](./.env.example):
+   - `GROQ_API_KEY` from [console.groq.com](https://console.groq.com/keys) for AI in-game chat.
+   - `DISCORD_WEBHOOK_URL` for one-way Discord status/error/death/Bye Bye alerts (pings `@everyone` on urgent alerts).
+   - `DISCORD_RELAY_MENTIONS` (`true` by default; `false` disables forwarding `@botname` chat mentions).
+   - `PROACTIVE_RECONNECT_HOURS` (`3` by default; `0` disables silent scheduled RAM-cleanup reconnects).
 6. Click **Deploy Web Service**.
 
 ---

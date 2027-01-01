@@ -5,7 +5,7 @@ Thank you for your interest in contributing to CraftBot 24/7! Contributions of a
 ## Getting Started
 
 ### Prerequisites
-- **Node.js** 20+ (22 LTS recommended)
+- **Node.js** 22+ (required by `mineflayer@4.39.1` and matched in CI)
 - **npm** 10+
 - **Git**
 
@@ -33,14 +33,19 @@ For frontend development with hot reload, run the server in one terminal and `np
 ## Project Structure
 ```
 ├── index.js                  # Entry point (picks PORT 3001 on Windows/Termux, 80 on Linux)
-├── scripts/phone.sh          # Zero-dependency Termux 24/7 supervisor
+├── scripts/
+│   ├── phone.sh              # Zero-dependency Termux 24/7 supervisor
+│   └── shortcuts/            # Termux:Widget home-screen shortcut scripts
+├── android-widget/           # Native Kotlin RemoteViews Dual-Bot Control Deck APK (no WebView)
+├── .github/workflows/        # CI (ci.yml) and APK release build (build-widget-apk.yml)
 ├── server/
 │   ├── src/
-│   │   ├── index.ts          # Express + Socket.IO gateway & REST routes (/health, /api/versions)
+│   │   ├── index.ts          # Express + Socket.IO gateway (/health, /api/versions, /api/widget/*)
 │   │   ├── bot/
 │   │   │   ├── BotInstance.ts   # Mineflayer bot lifecycle, commands, inventory, reconnect logic
-│   │   │   ├── BotManager.ts    # Dual-slot manager & persistence (bot-slots.json)
+│   │   │   ├── BotManager.ts    # Dual-slot manager, widget status API & persistence (bot-slots.json)
 │   │   │   └── versionUtils.ts  # Dynamic version registry, auto-detect probe, error classifier
+│   │   ├── notifications/DiscordNotifier.ts  # Zero-dependency Discord webhook embeds
 │   │   ├── ai/GroqChatService.ts
 │   │   ├── security/validator.ts
 │   │   ├── security/watchdog.ts
@@ -50,9 +55,10 @@ For frontend development with hot reload, run the server in one terminal and `np
 └── client/
     ├── src/
     │   ├── App.tsx
+    │   ├── utils/            # storage, audio, minecraftItems, backgroundNotification
     │   └── components/
     │       └── dashboard/    # Dashboard, HUD, ControlPanel, LiveChat, InventoryView, BotLauncher
-    ├── public/               # Static assets
+    ├── public/               # Service worker (sw.js)
     └── dist/                 # Committed production bundle
 ```
 
@@ -78,6 +84,8 @@ npm run test:security
 # 4. If modifying scripts/phone.sh (must keep LF line endings)
 bash -n scripts/phone.sh
 ```
+
+> If modifying `android-widget/`, pushing to `main` triggers `.github/workflows/build-widget-apk.yml`, which compiles the APK (JDK 17, Gradle 8.7) and updates the `widget-latest` GitHub Release.
 
 ## Pull Request Guidelines
 1. Fork the repository and create a branch from `main` (e.g., `feat/my-feature` or `fix/reconnect-bug`).

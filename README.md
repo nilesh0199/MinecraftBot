@@ -15,7 +15,7 @@ A self-hosted, headless Minecraft Java AFK bot platform with a mobile-first, Min
 - **Zero-Auth Instant Dashboard**: Opens straight into the controller UI with no login setup.
 - **Dual-Bot Slots (`Slot 1` & `Slot 2`)**: Run two independent bots simultaneously, each with its own HUD, vitals, chat log, inventory, and automation toggles.
 - **Mobile-First Organized UI**:
-  - Constant sticky top bar on mobile (`< 768px`) with a **hamburger sidebar drawer** for switching bots, editing the authorized controller IGN, and toggling sound FX.
+  - Constant sticky top bar on mobile (`< 768px`) with a **hamburger sidebar drawer** for switching bots, editing the authorized controller IGN (syncs instantly to HUD, live bots, Discord embeds, and `bot-slots.json`), and toggling sound FX.
   - **4 top section tabs** (`HUD`, `Controls`, `Chat`, `Items`) with scroll-to-top on switch, unread chat counters, and an always-visible **Health & Hunger** strip on every tab.
   - Full desktop layout (`>= 768px`) displays dual bot tabs in the header and all panels simultaneously (Live Chat + Inventory side-by-side at `xl:`).
   - Virtual-keyboard-aware chat sizing and zero horizontal scroll down to `360px` wide.
@@ -138,10 +138,18 @@ Both `server/dist/` and `client/dist/` are committed prebuilt, so Termux ARM64 n
    *(All shortcut scripts already use the absolute `#!/data/data/com.termux/files/usr/bin/bash` shebang required by Termux:Widget on Android 10. Placing `Start`/`Stop` inside `tasks/` runs them silently in the background without opening a terminal window!)*
    In **App info → Termux:Widget** (MIUI / Android 10): enable **Autostart**, set **Battery saver → No restrictions**, and under **Other permissions** enable **Display pop-up window** + **Display pop-up windows while running in the background**. Then add the **Termux:Widget** widget to your home screen.
 9. *(Optional — Native Graphical Widget APK)* **CraftBot Dual Deck (`4×2` Android Widget, No WebView)**:
-   - Built automatically via GitHub Actions ([`build-widget-apk.yml`](./.github/workflows/build-widget-apk.yml)) — download the **`craftbot-dual-deck-widget-apk`** artifact from the **Actions** tab and install it on Android 10+ (Redmi Note 8).
-   - **Color legend:** Green = Online, Red = Action needed (Low HP/Food/Error), Yellow = Loading/Joining, Grey = Offline.
-   - **Battery design:** `updatePeriodMillis="0"` (**0% idle polling**). Tapping the widget refreshes instantly and opens a **15-second `LIVE` window**, then freezes at **`PAUSED · Tap`**.
-   - `STOP` hits loopback-only `POST /api/widget/stop` (triggers Discord **Bye Bye + Total Uptime**). `START` restarts saved slots directly when the daemon is up, or wakes Termux via `RUN_COMMAND` (requires `allow-external-apps=true` in `~/.termux/termux.properties`).
+   - Built automatically via GitHub Actions ([`build-widget-apk.yml`](./.github/workflows/build-widget-apk.yml)) and published directly to the public [**`widget-latest` Release**](https://github.com/nilesh0199/MinecraftBot/releases/tag/widget-latest):
+     - **Direct APK download (no login, no `.zip`):** [`CraftBot-DualDeck-Widget.apk`](https://github.com/nilesh0199/MinecraftBot/releases/download/widget-latest/CraftBot-DualDeck-Widget.apk) (~2.0 MB).
+   - **Color legend:** Green = Online (`HP > 6`, `Food > 6`), Red = Action needed (`Dead (0 HP)` / Low HP / Low Food / Error / `Allow Termux` / `Check Termux` / `Open UI` / `Wait 4s`), Yellow = Loading / Joining / Night Skip / Waking Termux / Stopping, Grey = Offline or Daemon off.
+   - **Battery design:** `updatePeriodMillis="0"` (**0% idle polling**). Tapping the widget refreshes immediately and opens a **15-second `LIVE` window** (polls every 2s), then freezes back at **`PAUSED · Tap`** and stops the service.
+   - **1-tap controls:** `STOP` calls loopback-only `POST /api/widget/stop` (sends Discord **Bye Bye + Total Uptime**, keeps daemon alive). `START` restarts saved slots directly when the daemon is up, or wakes Termux via `RUN_COMMAND` and auto-starts the slot once `/api/widget/status` responds (requires `allow-external-apps=true` in `~/.termux/termux.properties`).
+   - **One-time Termux + MIUI setup:**
+     ```bash
+     mkdir -p ~/.termux && touch ~/.termux/termux.properties
+     grep -qE '^[[:space:]]*allow-external-apps[[:space:]]*=[[:space:]]*true' ~/.termux/termux.properties || printf '\nallow-external-apps=true\n' >> ~/.termux/termux.properties
+     termux-reload-settings
+     ```
+     Open the **CraftBot Widget** app → tap **`1. Allow Termux RUN_COMMAND`** (if MIUI hides the dialog, run `adb shell pm grant com.craftbot.widget com.termux.permission.RUN_COMMAND` once from a PC). Enable **Autostart** and **Battery saver → No restrictions** for both `Termux` and `CraftBot Widget`, then add **CraftBot Dual Deck** from your home screen widgets menu.
 
 > **Old/Weak Battery Safety:** Keep the phone ventilated (case off), brightness at minimum, Airplane Mode + Wi-Fi only, and check occasionally for heat or swelling.
 
@@ -204,6 +212,7 @@ Copy [`.env.example`](./.env.example) to `.env` and adjust as needed:
 - `POST /api/widget/start` — Loopback-only restart of a slot's saved config.
 - `GET /api/versions` — Installed `mineflayer` / `minecraft-data` version metadata & supported Java releases.
 - `GET /api/test-connect?host=<host>&port=<port>` — Quick 6s TCP connectivity probe (SSRF-validated).
+- Socket.IO `update-owner` — Updates the authorized controller IGN across live bots, `bot-slots.json`, Discord embeds, and all connected HUD tabs (`owner-updated`).
 
 ---
 
