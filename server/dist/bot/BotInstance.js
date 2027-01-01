@@ -322,11 +322,12 @@ class BotInstance {
                     title: 'Bot Online',
                     description: `Spawned and ready on **${this.config.serverIp}:${this.config.serverPort}**.`,
                     fields: [
-                        { name: 'Version', value: snap.version, inline: true },
+                        { name: 'Health', value: `❤️ ${snap.hp ?? 20}/20`, inline: true },
+                        { name: 'Hunger', value: `🍗 ${snap.food ?? 20}/20`, inline: true },
                         { name: 'Ping', value: snap.ping, inline: true },
-                        { name: 'HP / Food', value: `${snap.hp ?? 20}/20 • ${snap.food ?? 20}/20`, inline: true },
                         { name: 'Coords', value: snap.coordStr, inline: true },
                         { name: 'Dimension', value: snap.dim, inline: true },
+                        { name: 'Version', value: snap.version, inline: true },
                     ],
                 });
                 // Setup pathfinder movements with anti-cheat safe defaults & door navigation
@@ -550,10 +551,11 @@ class BotInstance {
                     title: `Low Health (${Math.round(hp * 10) / 10}/20)`,
                     description: `Bot took damage — check on it before it dies.`,
                     fields: [
-                        { name: 'HP / Food', value: `${Math.round(hp * 10) / 10}/20 • ${Math.round(food)}/20`, inline: true },
+                        { name: 'Health', value: `❤️ ${Math.round(hp * 10) / 10}/20`, inline: true },
+                        { name: 'Hunger', value: `🍗 ${Math.round(food)}/20`, inline: true },
+                        { name: 'Uptime', value: this.formatUptime(), inline: true },
                         { name: 'Coords', value: coordStr, inline: true },
                         { name: 'Dimension', value: String(this.bot.game?.dimension || 'overworld').replace('minecraft:', ''), inline: true },
-                        { name: 'Uptime', value: this.formatUptime(), inline: true },
                     ],
                     urgent: true,
                     cooldownKey: `${this.userId}:low_hp`,
@@ -573,7 +575,8 @@ class BotInstance {
                     title: `Low Hunger (${Math.round(food)}/20)`,
                     description: `Food is running low — check bot inventory for food.`,
                     fields: [
-                        { name: 'HP / Food', value: `${Math.round(hp)}/20 • ${Math.round(food)}/20`, inline: true },
+                        { name: 'Health', value: `❤️ ${Math.round(hp * 10) / 10}/20`, inline: true },
+                        { name: 'Hunger', value: `🍗 ${Math.round(food)}/20`, inline: true },
                         { name: 'Coords', value: coordStr, inline: true },
                     ],
                     cooldownKey: `${this.userId}:low_food`,
@@ -2445,9 +2448,11 @@ class BotInstance {
             title: `Scheduled ${hours}h RAM Cleanup`,
             description: 'Releasing cached world/chunk memory and rejoining in 8s.',
             fields: [
+                { name: 'Health', value: `❤️ ${snap.hp ?? 20}/20`, inline: true },
+                { name: 'Hunger', value: `🍗 ${snap.food ?? 20}/20`, inline: true },
                 { name: 'Uptime', value: lastUptime, inline: true },
-                { name: 'HP / Food', value: `${snap.hp ?? 20}/20 • ${snap.food ?? 20}/20`, inline: true },
                 { name: 'Coords', value: snap.coordStr, inline: true },
+                { name: 'Dimension', value: snap.dim, inline: true },
             ],
         });
         this.destroyBot();
