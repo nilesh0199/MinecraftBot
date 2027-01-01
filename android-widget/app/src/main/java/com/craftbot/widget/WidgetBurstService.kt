@@ -6,17 +6,21 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 data class SlotSnapshot(
@@ -94,9 +98,18 @@ object WidgetStateStore {
 
 class WidgetBurstService : Service() {
 
-    private val executor = Executors.newSingleThreadExecutor()
+    // Separate executors so STOP/START taps execute IMMEDIATELY even during an active 15s LIVE poll loop!
+    private val actionExecutor = Executors.newSingleThreadExecutor()
+    private val pollExecutor = Executors.newSingleThreadExecutor()
+
+    private val burstLock = Any()
     private val burstRunning = AtomicBoolean(false)
+    private val actionInFlight = AtomicBoolean(false)
+    private val latestStartId = AtomicInteger(0)
     private val activeUntilMs = AtomicLong(0L)
+    private val wakingUntilMs = AtomicLong(0L)
+    private val wakingTimedOut = AtomicBoolean(false)
+    private val pendingStartSlotIds = ConcurrentHashMap.newKeySet<String>()
 
     @Volatile
     private var currentSnapshot: DeckSnapshot = DeckSnapshot.defaults()
@@ -110,23 +123,38 @@ class WidgetBurstService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startTinyForeground("Syncing CraftBot (15s live window)…")
 
-        // Extend or start the 15-second live update window on every tap
-        activeUntilMs.set(System.currentTimeMillis() + BURST_DURATION_MS)
         val mode = intent?.action ?: MODE_REFRESH
-
-        executor.execute {
-            when (mode) {
-                MODE_TOGGLE_SLOT1 -> handleSlotToggle("bot_1")
-                MODE_TOGGLE_SLOT2 -> handleSlotToggle("bot_2")
-            }
+        synchronized(burstLock) {
+            latestStartId.set(startId)
+            // Extend or start the 15-second live update window on every tap
+            activeUntilMs.set(System.currentTimeMillis() + BURST_DURATION_MS)
         }
 
-        if (burstRunning.compareAndSet(false, true)) {
-            executor.execute { runBurstLoop() }
+        if (mode == MODE_TOGGLE_SLOT1 || mode == MODE_TOGGLE_SLOT2) {
+            val slotId = if (mode == MODE_TOGGLE_SLOT1) "bot_1" else "bot_2"
+            actionInFlight.set(true)
+            actionExecutor.execute {
+                try {
+                    handleSlotToggle(slotId)
+                } finally {
+                    // Reset the 15s window BEFORE releasing actionInFlight so the poll loop never exits early
+                    synchronized(burstLock) {
+                        activeUntilMs.set(System.currentTimeMillis() + BURST_DURATION_MS)
+                        actionInFlight.set(false)
+                        if (burstRunning.compareAndSet(false, true)) {
+                            pollExecutor.execute { runBurstLoop() }
+                        }
+                    }
+                }
+            }
         } else {
-            // Immediate feedback push when extending an active burst
-            val left = remainingSeconds()
-            CraftBotWidgetProvider.updateAllWidgets(this, currentSnapshot, left)
+            // Immediate chip update + start poll loop
+            CraftBotWidgetProvider.updateAllWidgets(this, currentSnapshot, remainingSeconds())
+            synchronized(burstLock) {
+                if (burstRunning.compareAndSet(false, true)) {
+                    pollExecutor.execute { runBurstLoop() }
+                }
+            }
         }
 
         return START_NOT_STICKY
@@ -137,6 +165,8 @@ class WidgetBurstService : Service() {
         val isStopAction = current.rawStatus == "online" || current.rawStatus == "connecting"
 
         if (isStopAction) {
+            pendingStartSlotIds.remove(slotId)
+            wakingTimedOut.set(false)
             setSlotOptimistic(slotId, "loading", current.rawStatus, "Stopping…")
             val res = postJson("$BASE_URL/api/widget/stop", JSONObject().put("slotId", slotId))
             if (res != null) {
@@ -145,12 +175,17 @@ class WidgetBurstService : Service() {
                     WidgetStateStore.save(this, it)
                 }
             } else {
-                setSlotOptimistic(slotId, "action", current.rawStatus, "Daemon off")
+                // Daemon is unreachable (already killed or off)
+                wakingUntilMs.set(0L)
+                setSlotOptimistic(slotId, "offline", "offline", "Already off")
             }
         } else {
+            wakingTimedOut.set(false)
             setSlotOptimistic(slotId, "loading", "connecting", "Starting…")
             val res = postJson("$BASE_URL/api/widget/start", JSONObject().put("slotId", slotId))
             if (res != null) {
+                pendingStartSlotIds.remove(slotId)
+                wakingUntilMs.set(0L)
                 val ok = res.optBoolean("success", false)
                 parseDeck(res)?.let {
                     currentSnapshot = it
@@ -158,19 +193,23 @@ class WidgetBurstService : Service() {
                 }
                 if (!ok) {
                     val err = res.optString("error", "Open UI")
-                    setSlotOptimistic(
-                        slotId,
-                        "action",
-                        "offline",
-                        if (err.contains("config", ignoreCase = true)) "Open UI" else "Start err"
-                    )
+                    val shortReason = when {
+                        err.contains("config", ignoreCase = true) -> "Open UI"
+                        err.contains("wait", ignoreCase = true) -> "Wait 4s"
+                        else -> "Start err"
+                    }
+                    setSlotOptimistic(slotId, "action", "offline", shortReason)
                 }
             } else {
                 // Daemon not reachable on 127.0.0.1:3001 -> try starting via Termux RUN_COMMAND
                 val launched = tryStartTermuxDaemon()
                 if (launched) {
+                    pendingStartSlotIds.add(slotId)
+                    wakingUntilMs.set(System.currentTimeMillis() + 14_000L)
                     setSlotOptimistic(slotId, "loading", "connecting", "Waking Termux…")
                 } else {
+                    pendingStartSlotIds.remove(slotId)
+                    wakingUntilMs.set(0L)
                     setSlotOptimistic(slotId, "action", "offline", "Allow Termux")
                 }
             }
@@ -180,50 +219,141 @@ class WidgetBurstService : Service() {
     }
 
     private fun runBurstLoop() {
+        var exitStartId = -1
         try {
             while (true) {
-                val left = remainingSeconds()
-                val fetched = getJson("$BASE_URL/api/widget/status")
-                if (fetched != null) {
-                    parseDeck(fetched)?.let {
-                        currentSnapshot = it
-                        WidgetStateStore.save(this, it)
-                    }
-                } else {
-                    currentSnapshot = DeckSnapshot(
-                        slot1 = currentSnapshot.slot1.copy(
-                            visualState = if (currentSnapshot.slot1.visualState == "loading") "loading" else "offline",
-                            rawStatus = "offline",
-                            reason = if (currentSnapshot.slot1.visualState == "loading") currentSnapshot.slot1.reason else "Daemon off"
-                        ),
-                        slot2 = currentSnapshot.slot2.copy(
-                            visualState = if (currentSnapshot.slot2.visualState == "loading") "loading" else "offline",
-                            rawStatus = "offline",
-                            reason = if (currentSnapshot.slot2.visualState == "loading") currentSnapshot.slot2.reason else "Daemon off"
+                if (!actionInFlight.get()) {
+                    val fetched = getJson("$BASE_URL/api/widget/status")
+                    if (fetched != null) {
+                        wakingUntilMs.set(0L)
+                        wakingTimedOut.set(false)
+                        val initialDeck = parseDeck(fetched)
+                        if (initialDeck != null) {
+                            currentSnapshot = initialDeck
+                            // Complete cold 1-tap START once the Termux daemon finishes booting
+                            if (pendingStartSlotIds.isNotEmpty() && !actionInFlight.get()) {
+                                var activeDeck = initialDeck
+                                val toStart = pendingStartSlotIds.toList()
+                                for (slotId in toStart) {
+                                    pendingStartSlotIds.remove(slotId)
+                                    val slotSnap = if (slotId == "bot_1") activeDeck.slot1 else activeDeck.slot2
+                                    if (slotSnap.rawStatus == "offline") {
+                                        val startRes = postJson(
+                                            "$BASE_URL/api/widget/start",
+                                            JSONObject().put("slotId", slotId)
+                                        )
+                                        if (startRes != null) {
+                                            val ok = startRes.optBoolean("success", false)
+                                            parseDeck(startRes)?.let {
+                                                activeDeck = it
+                                                currentSnapshot = it
+                                            }
+                                            if (!ok) {
+                                                val err = startRes.optString("error", "Open UI")
+                                                val shortReason = when {
+                                                    err.contains("config", ignoreCase = true) -> "Open UI"
+                                                    err.contains("wait", ignoreCase = true) -> "Wait 4s"
+                                                    else -> "Start err"
+                                                }
+                                                setSlotOptimistic(slotId, "action", "offline", shortReason)
+                                                activeDeck = currentSnapshot
+                                            }
+                                            // Give user a fresh 15s live window to watch Yellow -> Green
+                                            activeUntilMs.set(System.currentTimeMillis() + BURST_DURATION_MS)
+                                        }
+                                    }
+                                }
+                            }
+                            WidgetStateStore.save(this, currentSnapshot)
+                        }
+                    } else {
+                        val wakeEnd = wakingUntilMs.get()
+                        val stillWaking = wakeEnd > 0L && System.currentTimeMillis() < wakeEnd
+                        val wakeExpired = wakeEnd > 0L && System.currentTimeMillis() >= wakeEnd
+                        if (wakeExpired) {
+                            wakingUntilMs.set(0L)
+                            wakingTimedOut.set(true)
+                            pendingStartSlotIds.clear()
+                        }
+                        currentSnapshot = DeckSnapshot(
+                            slot1 = mergeDaemonDown(currentSnapshot.slot1, stillWaking, wakeExpired || wakingTimedOut.get()),
+                            slot2 = mergeDaemonDown(currentSnapshot.slot2, stillWaking, wakeExpired || wakingTimedOut.get())
                         )
-                    )
-                    WidgetStateStore.save(this, currentSnapshot)
+                        WidgetStateStore.save(this, currentSnapshot)
+                    }
                 }
 
-                val afterLeft = remainingSeconds()
-                if (afterLeft <= 0) {
-                    break
+                val left = remainingSeconds()
+                if (left <= 0 && !actionInFlight.get()) {
+                    synchronized(burstLock) {
+                        // Re-check under lock so a tap arriving right at 0s is never killed!
+                        if (remainingSeconds() <= 0 && !actionInFlight.get()) {
+                            exitStartId = latestStartId.get()
+                            burstRunning.set(false)
+                            CraftBotWidgetProvider.updateAllWidgets(this, currentSnapshot, 0)
+                            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                            stopSelf(exitStartId)
+                            return
+                        }
+                    }
                 }
 
-                CraftBotWidgetProvider.updateAllWidgets(this, currentSnapshot, afterLeft)
+                CraftBotWidgetProvider.updateAllWidgets(this, currentSnapshot, remainingSeconds())
                 try {
                     Thread.sleep(POLL_INTERVAL_MS)
                 } catch (_: InterruptedException) {
-                    break
+                    synchronized(burstLock) {
+                        exitStartId = latestStartId.get()
+                        burstRunning.set(false)
+                        CraftBotWidgetProvider.updateAllWidgets(this, currentSnapshot, 0)
+                        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                        stopSelf(exitStartId)
+                    }
+                    return
                 }
             }
-        } finally {
-            // Freeze widget cleanly at PAUSED · Tap -> 0% background polling until next tap
-            CraftBotWidgetProvider.updateAllWidgets(this, currentSnapshot, 0)
-            burstRunning.set(false)
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            stopSelf()
+        } catch (_: Throwable) {
+            synchronized(burstLock) {
+                exitStartId = latestStartId.get()
+                burstRunning.set(false)
+                CraftBotWidgetProvider.updateAllWidgets(this, currentSnapshot, 0)
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopSelf(exitStartId)
+            }
         }
+    }
+
+    private fun mergeDaemonDown(
+        slot: SlotSnapshot,
+        stillWaking: Boolean,
+        wakeFailed: Boolean
+    ): SlotSnapshot {
+        if (stillWaking && slot.visualState == "loading") {
+            return slot
+        }
+        // If Termux RUN_COMMAND was sent but daemon never came up after 14s, tell user clearly
+        if (wakeFailed && (slot.reason == "Waking Termux…" || slot.reason == "Check Termux")) {
+            return slot.copy(
+                visualState = "action",
+                rawStatus = "offline",
+                health = 0,
+                food = 0,
+                reason = "Check Termux"
+            )
+        }
+        // Preserve red actionable messages during this burst so user can read them
+        if (slot.visualState == "action" &&
+            (slot.reason == "Allow Termux" || slot.reason == "Open UI" || slot.reason == "Check Termux")
+        ) {
+            return slot
+        }
+        return slot.copy(
+            visualState = "offline",
+            rawStatus = "offline",
+            health = 0,
+            food = 0,
+            reason = "Daemon off"
+        )
     }
 
     private fun setSlotOptimistic(slotId: String, visual: String, raw: String, reason: String) {
@@ -241,24 +371,37 @@ class WidgetBurstService : Service() {
     }
 
     private fun tryStartTermuxDaemon(): Boolean {
+        val hasPerm = ContextCompat.checkSelfPermission(
+            this,
+            "com.termux.permission.RUN_COMMAND"
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasPerm) return false
+
+        val intent = Intent().apply {
+            setClassName("com.termux", "com.termux.app.RunCommandService")
+            action = "com.termux.RUN_COMMAND"
+            putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
+            putExtra(
+                "com.termux.RUN_COMMAND_ARGUMENTS",
+                arrayOf("/data/data/com.termux/files/home/MinecraftBot/scripts/phone.sh", "start")
+            )
+            putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home/MinecraftBot")
+            putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+        }
+
+        // Prefer startService (matches Termux RunCommandService contract and avoids ForegroundServiceDidNotStartInTimeException)
         return try {
-            val intent = Intent().apply {
-                setClassName("com.termux", "com.termux.app.RunCommandService")
-                action = "com.termux.RUN_COMMAND"
-                putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
-                putExtra(
-                    "com.termux.RUN_COMMAND_ARGUMENTS",
-                    arrayOf("/data/data/com.termux/files/home/MinecraftBot/scripts/phone.sh", "start")
-                )
-                putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home/MinecraftBot")
-                putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+            startService(intent) != null
+        } catch (_: IllegalStateException) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(intent) != null
+                } else {
+                    false
+                }
+            } catch (_: Exception) {
+                false
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(intent)
-            } else {
-                startService(intent)
-            }
-            true
         } catch (_: Exception) {
             false
         }
@@ -359,7 +502,8 @@ class WidgetBurstService : Service() {
     }
 
     override fun onDestroy() {
-        executor.shutdownNow()
+        actionExecutor.shutdownNow()
+        pollExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -370,6 +514,7 @@ class WidgetBurstService : Service() {
         const val MODE_TOGGLE_SLOT1 = "com.craftbot.widget.MODE_TOGGLE_SLOT1"
         const val MODE_TOGGLE_SLOT2 = "com.craftbot.widget.MODE_TOGGLE_SLOT2"
 
+        private const val BASE_URL = "http://127.0.0.1:3001"
         private const val CHANNEL_ID = "craftbot_widget_sync"
         private const val NOTIF_ID = 4107
         private const val BURST_DURATION_MS = 15_000L

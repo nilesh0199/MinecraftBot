@@ -248,7 +248,10 @@ export class BotManager {
         visualState = 'loading';
         reason = st.retryInfo?.isNightSkip ? 'Night Skip' : 'Joining…';
       } else if (st.status === 'online') {
-        if (hp > 0 && hp <= 6) {
+        if (hp <= 0) {
+          visualState = 'action';
+          reason = 'Dead (0 HP)';
+        } else if (hp <= 6) {
           visualState = 'action';
           reason = `Low HP (${hp})`;
         } else if (food <= 6) {
