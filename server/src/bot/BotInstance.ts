@@ -65,6 +65,7 @@ export class BotInstance {
   private readonly maxReconnectDurationMs: number = 10 * 60 * 1000; // 10-minute max retry window when server is off
   private retryTimer: NodeJS.Timeout | null = null;
   private nextRetryAt: number = 0;
+  private proactiveReconnectTimer: NodeJS.Timeout | null = null;
 
   // Automation flags
   public isAntiAfkActive: boolean = true;
@@ -308,6 +309,9 @@ export class BotInstance {
 
         // Phase 2: Start in-game keep-alive watchdog (catches silent proxy disconnects in 22s to beat Aternos 60s shutdown)
         this.startInGameWatchdog();
+
+        // Schedule proactive memory-cleanup reconnect (default: every 3 hours, configurable via PROACTIVE_RECONNECT_HOURS)
+        this.scheduleProactiveReconnect();
 
         // Setup pathfinder movements with anti-cheat safe defaults & door navigation
         if (this.bot) {
@@ -2293,7 +2297,73 @@ export class BotInstance {
       clearTimeout(this.tempLeaveTimer);
       this.tempLeaveTimer = null;
     }
+    if (this.proactiveReconnectTimer) {
+      clearTimeout(this.proactiveReconnectTimer);
+      this.proactiveReconnectTimer = null;
+    }
     this.nextRetryAt = 0;
+  }
+
+  private getProactiveReconnectHours(): number {
+    const raw = process.env.PROACTIVE_RECONNECT_HOURS;
+    if (raw === undefined || raw.trim() === '') return 3;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+    return parsed;
+  }
+
+  /**
+   * Periodically disconnects and rejoins (default every 3h) so Mineflayer releases
+   * accumulated chunk, entity, and pathfinder caches before low-RAM phones OOM-kill it.
+   */
+  private scheduleProactiveReconnect() {
+    if (this.proactiveReconnectTimer) {
+      clearTimeout(this.proactiveReconnectTimer);
+      this.proactiveReconnectTimer = null;
+    }
+    const hours = this.getProactiveReconnectHours();
+    if (hours <= 0) return;
+
+    const delayMs = Math.round(hours * 60 * 60 * 1000);
+    this.proactiveReconnectTimer = setTimeout(() => {
+      this.performProactiveReconnect(hours);
+    }, delayMs);
+  }
+
+  private performProactiveReconnect(hours: number) {
+    this.proactiveReconnectTimer = null;
+    if (this.isExplicitlyStopped || this.status !== 'online' || !this.bot) return;
+
+    const reconnectDelayMs = 8000;
+    this.status = 'connecting';
+    this.errorMessage = `Scheduled ${hours}h RAM refresh — rejoining in 8s...`;
+    this.retryCount = 0;
+    this.reconnectStartedAt = 0;
+    this.uptimeStart = 0;
+    this.nextRetryAt = Date.now() + reconnectDelayMs;
+
+    console.log(`[Bot ${this.config.username}] Scheduled ${hours}h RAM-cleanup reconnect. Rejoining in 8s...`);
+    this.emitChatMessage(`🧹 Scheduled ${hours}h memory cleanup — rejoining in 8s...`, undefined, true);
+
+    this.destroyBot();
+    this.cleanup({ preserveDisconnectTimer: true });
+
+    // Free released world/chunk objects immediately when Node runs with --expose-gc (e.g. start:phone)
+    if (typeof (global as any).gc === 'function') {
+      try {
+        (global as any).gc();
+      } catch {}
+    }
+
+    this.broadcastState();
+
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.nextRetryAt = 0;
+      if (this.isExplicitlyStopped) return;
+      console.log(`[Bot ${this.config.username}] Rejoining after ${hours}h RAM-cleanup refresh...`);
+      this.start();
+    }, reconnectDelayMs);
   }
 
   /**
@@ -2329,7 +2399,11 @@ export class BotInstance {
     }
   }
 
-  private cleanup() {
+  private cleanup(options?: { preserveDisconnectTimer?: boolean }) {
+    if (this.proactiveReconnectTimer) {
+      clearTimeout(this.proactiveReconnectTimer);
+      this.proactiveReconnectTimer = null;
+    }
     if (this.inGameWatchdogInterval) {
       clearInterval(this.inGameWatchdogInterval);
       this.inGameWatchdogInterval = null;
@@ -2347,7 +2421,9 @@ export class BotInstance {
       this.autoEatWatcherInterval = null;
     }
     this.isEatingFallback = false;
-    this.cancelDisconnectTimer();
+    if (!options?.preserveDisconnectTimer) {
+      this.cancelDisconnectTimer();
+    }
     this.trackedDoors.clear();
     this.doorCooldowns.clear();
 

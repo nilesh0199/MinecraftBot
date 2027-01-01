@@ -26,6 +26,7 @@ A self-hosted, headless Minecraft Java AFK bot platform with a mobile-first, Min
 - **Two-Phase Adaptive Watchdog & Reconnect**:
   - Phase 1: 75s grace window during initial login and chunk generation.
   - Phase 2: 22s in-game keepalive heartbeat monitor with calibrated backoff retries (`8s → 15s → 20s → 30s → 45s`) and a live **Retry Now** button.
+  - **Proactive 3-Hour RAM Cleanup**: Quietly disconnects, releases cached world/chunk objects (invoking GC when `--expose-gc` is enabled), and rejoins in 8 seconds to keep long-running Termux hosts lean. Configurable via `PROACTIVE_RECONNECT_HOURS` (`0` to disable).
   - Persists active slots in `server/data/bot-slots.json` so bots auto-resume after daemon restarts or `/health` checks.
 - **Interactive 9×4 Inventory Manager**:
   - Click any slot on mobile (or hover on desktop) to view full item name (including custom anvil names), durability/health bar, enchantments, lore, stack size, repair cost, and food/saturation stats.
@@ -169,6 +170,7 @@ Copy [`.env.example`](./.env.example) to `.env` and adjust as needed:
 | `ALLOW_LOCAL_SERVERS` | `false` | Set `true` only to allow connecting to `127.0.0.1` / LAN MC servers |
 | `WATCHDOG_MAX_RSS_MB` | `420` (Termux), `550` (other) | Memory watchdog RSS limit (MB) |
 | `WATCHDOG_MAX_HEAP_MB` | `320` (Termux), `450` (other) | Memory watchdog heap limit (MB) |
+| `PROACTIVE_RECONNECT_HOURS` | `3` | Scheduled RAM-cleanup reconnect interval in hours (`0` to disable) |
 
 ---
 
