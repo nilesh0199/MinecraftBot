@@ -76,6 +76,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const bgNotifySupported = isBackgroundNotifySupported();
   const [isEditingOwner, setIsEditingOwner] = useState(false);
   const [ownerInput, setOwnerInput] = useState(userProfile.ownerIgn || 'Player');
+  const [ownerError, setOwnerError] = useState<string | null>(null);
 
   const activeSlotRef = useRef<SlotId>(activeSlot);
   const mobileTabRef = useRef<MobileTab>(mobileTab);
@@ -719,11 +720,25 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const handleSaveOwnerIgn = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = ownerInput.trim();
-    if (clean) {
-      onUpdateOwnerIgn?.(clean);
-      setIsEditingOwner(false);
-      sounds.playClick();
+    if (!/^[a-zA-Z0-9_]{3,16}$/.test(clean)) {
+      setOwnerError('Use 3–16 letters, numbers, or _.');
+      return;
     }
+    setOwnerError(null);
+    onUpdateOwnerIgn?.(clean);
+    setSlots((prev) => ({
+      bot_1: {
+        ...prev.bot_1,
+        botState: { ...prev.bot_1.botState, ownerIgn: clean },
+      },
+      bot_2: {
+        ...prev.bot_2,
+        botState: { ...prev.bot_2.botState, ownerIgn: clean },
+      },
+    }));
+    socket?.emit('update-owner', { newOwner: clean });
+    setIsEditingOwner(false);
+    sounds.playClick();
   };
 
   // Helper for Status Badge in Tab
@@ -957,26 +972,37 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <div className="bg-[#101115] border border-mc-border rounded-lg p-3 space-y-2">
                 <div className="text-[10px] font-mono text-slate-400">Authorized Controller (IGN)</div>
                 {isEditingOwner ? (
-                  <form onSubmit={handleSaveOwnerIgn} className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={ownerInput}
-                      onChange={(e) => setOwnerInput(e.target.value)}
-                      maxLength={16}
-                      autoFocus
-                      className="flex-1 min-w-0 px-2.5 py-1.5 bg-black border border-cyan-500 text-cyan-300 rounded font-mono text-base outline-none"
-                    />
-                    <button type="submit" className="text-mc-green text-xs font-mono font-bold px-2 py-1 shrink-0 cursor-pointer">
-                      Save
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsEditingOwner(false)}
-                      className="text-slate-500 hover:text-slate-300 text-xs px-1.5 py-1 shrink-0 cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                  </form>
+                  <div className="space-y-1.5">
+                    <form onSubmit={handleSaveOwnerIgn} className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={ownerInput}
+                        onChange={(e) => {
+                          setOwnerInput(e.target.value);
+                          if (ownerError) setOwnerError(null);
+                        }}
+                        maxLength={16}
+                        autoFocus
+                        className="flex-1 min-w-0 px-2.5 py-1.5 bg-black border border-cyan-500 text-cyan-300 rounded font-mono text-base outline-none"
+                      />
+                      <button type="submit" className="text-mc-green text-xs font-mono font-bold px-2 py-1 shrink-0 cursor-pointer">
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOwnerError(null);
+                          setIsEditingOwner(false);
+                        }}
+                        className="text-slate-500 hover:text-slate-300 text-xs px-1.5 py-1 shrink-0 cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </form>
+                    {ownerError && (
+                      <div className="text-[10px] font-mono text-red-400">{ownerError}</div>
+                    )}
+                  </div>
                 ) : (
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-mc-diamond flex items-center gap-1.5 text-sm font-mono font-bold truncate">
@@ -987,6 +1013,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       type="button"
                       onClick={() => {
                         sounds.playClick();
+                        setOwnerError(null);
                         setOwnerInput(userProfile.ownerIgn || 'Player');
                         setIsEditingOwner(true);
                       }}
@@ -1290,17 +1317,27 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <div className="flex items-center gap-2 text-xs font-mono text-slate-300 bg-[#101115] px-3 py-1.5 border border-mc-border rounded min-w-0 max-w-full">
               <span className="text-slate-500">Controller:</span>
               {isEditingOwner ? (
-                <form onSubmit={handleSaveOwnerIgn} className="flex items-center gap-1.5 min-w-0">
+                <form onSubmit={handleSaveOwnerIgn} className="flex items-center gap-1.5 min-w-0" title={ownerError || undefined}>
                   <input
                     type="text"
                     value={ownerInput}
-                    onChange={(e) => setOwnerInput(e.target.value)}
+                    onChange={(e) => {
+                      setOwnerInput(e.target.value);
+                      if (ownerError) setOwnerError(null);
+                    }}
                     maxLength={16}
                     autoFocus
-                    className="w-24 min-w-0 px-2 py-0.5 bg-black border border-cyan-500 text-cyan-300 rounded font-mono text-xs outline-none"
+                    className={`w-24 min-w-0 px-2 py-0.5 bg-black border ${ownerError ? 'border-red-500 text-red-300' : 'border-cyan-500 text-cyan-300'} rounded font-mono text-xs outline-none`}
                   />
                   <button type="submit" className="text-mc-green hover:underline text-xs px-1 py-0.5 shrink-0">Save</button>
-                  <button type="button" onClick={() => setIsEditingOwner(false)} className="text-slate-500 hover:text-slate-300 text-xs px-1 py-0.5 shrink-0">✕</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOwnerError(null);
+                      setIsEditingOwner(false);
+                    }}
+                    className="text-slate-500 hover:text-slate-300 text-xs px-1 py-0.5 shrink-0"
+                  >✕</button>
                 </form>
               ) : (
                 <div className="flex items-center gap-1.5 min-w-0">
@@ -1311,6 +1348,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <button
                     onClick={() => {
                       sounds.playClick();
+                      setOwnerError(null);
                       setOwnerInput(userProfile.ownerIgn || 'Player');
                       setIsEditingOwner(true);
                     }}

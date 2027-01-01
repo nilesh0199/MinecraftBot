@@ -1,6 +1,6 @@
 import { BotInstance, BotConfig } from './BotInstance';
 import { Server as SocketServer } from 'socket.io';
-import { RateLimiter } from '../security/validator';
+import { RateLimiter, SecurityValidator } from '../security/validator';
 import { MemoryWatchdog } from '../security/watchdog';
 import { SlotStorage, SlotId } from '../storage/slotStorage';
 
@@ -121,6 +121,7 @@ export class BotManager {
       username: stored.config?.username || (slotId === 'bot_1' ? 'Bot 1' : 'Bot 2'),
       serverIp: stored.config?.serverIp || '',
       serverPort: stored.config?.serverPort || 25565,
+      ownerIgn: stored.config?.ownerIgn || '',
       isActive: stored.isActive,
     };
   }
@@ -142,6 +143,16 @@ export class BotManager {
     const botInstance = new BotInstance(slotOrUserId, config, this.io);
     botInstance.onOwnerChanged = (newOwner: string) => {
       console.log(`[BotManager] Bot owner updated for ${slotOrUserId}: ${newOwner}`);
+      if (slotOrUserId === 'bot_1' || slotOrUserId === 'bot_2') {
+        const stored = this.slotStorage.getSlot(slotOrUserId as SlotId);
+        if (stored?.config) {
+          this.slotStorage.setSlotConfig(
+            slotOrUserId as SlotId,
+            { ...stored.config, ownerIgn: newOwner },
+            stored.isActive
+          );
+        }
+      }
     };
     botInstance.onUsernameChanged = (newUsername: string) => {
       console.log(`[BotManager] Bot username updated for ${slotOrUserId}: ${newUsername}`);
@@ -284,6 +295,33 @@ export class BotManager {
       bot_2: summarize('bot_2'),
       timestamp: Date.now(),
     };
+  }
+
+  public updateOwnerIgn(
+    newOwner: string,
+    slotId?: SlotId
+  ): { success: boolean; error?: string; ownerIgn?: string } {
+    const validation = SecurityValidator.validateUsername(newOwner);
+    if (!validation.valid || !validation.sanitized) {
+      return { success: false, error: validation.error || 'Invalid Minecraft username.' };
+    }
+    const clean = validation.sanitized;
+    const targets: SlotId[] = slotId ? [slotId] : ['bot_1', 'bot_2'];
+
+    for (const id of targets) {
+      const bot = this.bots.get(id);
+      if (bot) {
+        bot.setOwnerIgn(clean);
+      } else {
+        const stored = this.slotStorage.getSlot(id);
+        if (stored?.config) {
+          this.slotStorage.setSlotConfig(id, { ...stored.config, ownerIgn: clean }, stored.isActive);
+        }
+        this.io.to(id).emit('owner-updated', { slotId: id, newOwner: clean });
+      }
+    }
+
+    return { success: true, ownerIgn: clean };
   }
 
   public startSavedSlot(slotId: SlotId): { success: boolean; error?: string } {

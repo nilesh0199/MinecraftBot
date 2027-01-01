@@ -2264,6 +2264,17 @@ class BotInstance {
             console.error(`[Bot ${this.config.username}] Failed to reply with AI:`, e);
         }
     }
+    setOwnerIgn(newOwner) {
+        const validation = validator_1.SecurityValidator.validateUsername(newOwner);
+        if (!validation.valid || !validation.sanitized) {
+            return { success: false, error: validation.error || 'Invalid Minecraft username.' };
+        }
+        this.config.ownerIgn = validation.sanitized;
+        this.onOwnerChanged?.(validation.sanitized);
+        this.broadcastState();
+        this.io.to(this.userId).emit('owner-updated', { slotId: this.userId, newOwner: validation.sanitized });
+        return { success: true, ownerIgn: validation.sanitized };
+    }
     getState() {
         const isOnline = this.status === 'online';
         const uptimeSeconds = (isOnline && this.uptimeStart > 0)

@@ -389,6 +389,18 @@ io.on('connection', (socket) => {
             socket.emit('bot-error', { slotId, error: result.error || 'Failed to rename bot.' });
         }
     });
+    // Event: Update Authorized Controller (Owner IGN) across active/saved bots
+    socket.on('update-owner', (data) => {
+        const newOwner = typeof data?.newOwner === 'string' ? data.newOwner : data;
+        const targetSlot = data?.slotId === 'bot_1' || data?.slotId === 'bot_2' ? data.slotId : undefined;
+        const result = botManager.updateOwnerIgn(typeof newOwner === 'string' ? newOwner : '', targetSlot);
+        if (!result.success) {
+            socket.emit('bot-error', {
+                slotId: targetSlot || 'bot_1',
+                error: result.error || 'Invalid controller username.',
+            });
+        }
+    });
     // Event: Toss Item
     socket.on('toss-item', (data) => {
         const slotId = getSlot(data);

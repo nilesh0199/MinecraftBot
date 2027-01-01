@@ -2385,6 +2385,18 @@ export class BotInstance {
     }
   }
 
+  public setOwnerIgn(newOwner: string): { success: boolean; error?: string; ownerIgn?: string } {
+    const validation = SecurityValidator.validateUsername(newOwner);
+    if (!validation.valid || !validation.sanitized) {
+      return { success: false, error: validation.error || 'Invalid Minecraft username.' };
+    }
+    this.config.ownerIgn = validation.sanitized;
+    this.onOwnerChanged?.(validation.sanitized);
+    this.broadcastState();
+    this.io.to(this.userId).emit('owner-updated', { slotId: this.userId, newOwner: validation.sanitized });
+    return { success: true, ownerIgn: validation.sanitized };
+  }
+
   public getState(): any {
     const isOnline = this.status === 'online';
     const uptimeSeconds = (isOnline && this.uptimeStart > 0)
