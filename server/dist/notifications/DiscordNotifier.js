@@ -36,7 +36,9 @@ function truncate(text, max) {
 }
 /**
  * Lightweight one-way Discord Webhook notifier (zero external packages, ~0 MB extra RAM).
- * Reads DISCORD_WEBHOOK_URL, DISCORD_MENTION_USER_ID, and DISCORD_RELAY_MENTIONS from env.
+ * Reads DISCORD_WEBHOOK_URL and DISCORD_RELAY_MENTIONS from env.
+ * Sends @everyone on urgent alerts (death, low HP, fatal errors, ban, offline timeout)
+ * while strictly blocking @everyone/@here on non-urgent alerts and player chat mentions.
  * Never logs the secret webhook URL.
  */
 class DiscordNotifier {
@@ -64,10 +66,6 @@ class DiscordNotifier {
         if (raw === 'false' || raw === '0' || raw === 'no')
             return false;
         return true;
-    }
-    getMentionUserId() {
-        const raw = (process.env.DISCORD_MENTION_USER_ID || '').trim();
-        return /^\d{15,22}$/.test(raw) ? raw : null;
     }
     shouldRelayReconnectAttempt(attempt) {
         if (attempt <= 1)
@@ -115,11 +113,11 @@ class DiscordNotifier {
             ...coreFields,
             ...(payload.fields || []).filter((f) => !existingNames.has(f.name.toLowerCase())),
         ];
-        const mentionUserId = payload.urgent ? this.getMentionUserId() : null;
+        const pingEveryone = Boolean(payload.urgent);
         const body = {
             username,
-            // Explicitly block @everyone / @here / role pings — only allow the configured owner user ID on urgent alerts
-            allowed_mentions: mentionUserId ? { parse: [], users: [mentionUserId] } : { parse: [] },
+            // Only allow @everyone on urgent system alerts; block all mentions on routine alerts and player chat relays
+            allowed_mentions: pingEveryone ? { parse: ['everyone'] } : { parse: [] },
             embeds: [
                 {
                     title: fullTitle,
@@ -139,8 +137,8 @@ class DiscordNotifier {
                 },
             ],
         };
-        if (mentionUserId) {
-            body.content = `<@${mentionUserId}>`;
+        if (pingEveryone) {
+            body.content = '@everyone';
         }
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 5000);
