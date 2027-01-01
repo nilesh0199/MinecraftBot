@@ -121,8 +121,16 @@ Both `server/dist/` and `client/dist/` are committed prebuilt, so Termux ARM64 n
    bash scripts/phone.sh status   # Check status, RAM, and UI URLs
    bash scripts/phone.sh logs     # View recent logs (-f to follow)
    bash scripts/phone.sh restart  # Restart daemon
-   bash scripts/phone.sh stop     # Stop bot & release wake lock
+   bash scripts/phone.sh stop     # Stop bot, send Discord Bye Bye & release wake lock
    ```
+8. *(Optional — 0 MB RAM)* **Home-Screen Start / Stop Buttons (`Termux:Widget`)**:
+   Install **Termux:Widget** from **F-Droid**, then install the included shortcuts:
+   ```bash
+   mkdir -p ~/.shortcuts
+   cp ~/MinecraftBot/scripts/shortcuts/*.sh ~/.shortcuts/
+   chmod +x ~/.shortcuts/*.sh
+   ```
+   Add the **Termux:Widget** widget to your home screen to tap **CraftBot-Start**, **CraftBot-Stop** *(sends Bye Bye + Total Uptime to Discord)*, or **CraftBot-Status** anytime without opening Chrome or typing commands.
 
 > **Old/Weak Battery Safety:** Keep the phone ventilated (case off), brightness at minimum, Airplane Mode + Wi-Fi only, and check occasionally for heat or swelling.
 
