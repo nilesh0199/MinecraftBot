@@ -8,6 +8,9 @@ on:
       - ".github/workflows/build-widget-apk.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -31,9 +34,25 @@ jobs:
         working-directory: android-widget
         run: gradle assembleDebug --no-daemon --stacktrace
 
+      - name: Prepare APK filename
+        run: cp android-widget/app/build/outputs/apk/debug/app-debug.apk CraftBot-DualDeck-Widget.apk
+
       - name: Upload CraftBot Widget APK
         uses: actions/upload-artifact@v4
         with:
           name: craftbot-dual-deck-widget-apk
-          path: android-widget/app/build/outputs/apk/debug/app-debug.apk
+          path: CraftBot-DualDeck-Widget.apk
           if-no-files-found: error
+
+      - name: Publish direct download Release (widget-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="widget-latest"
+          NOTES="CraftBot Dual-Bot Control Deck (4x2) native Android widget APK (no WebView, 15s tap-burst, 0% idle polling). Direct install without unzipping or GitHub login. Commit: ${GITHUB_SHA}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" CraftBot-DualDeck-Widget.apk --clobber
+            gh release edit "$TAG" --target "$GITHUB_SHA" --title "CraftBot Dual Deck Widget (Latest)" --notes "$NOTES"
+          else
+            gh release create "$TAG" CraftBot-DualDeck-Widget.apk --target "$GITHUB_SHA" --title "CraftBot Dual Deck Widget (Latest)" --notes "$NOTES" --latest
+          fi
