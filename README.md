@@ -137,6 +137,11 @@ Both `server/dist/` and `client/dist/` are committed prebuilt, so Termux ARM64 n
    ```
    *(All shortcut scripts already use the absolute `#!/data/data/com.termux/files/usr/bin/bash` shebang required by Termux:Widget on Android 10. Placing `Start`/`Stop` inside `tasks/` runs them silently in the background without opening a terminal window!)*
    In **App info → Termux:Widget** (MIUI / Android 10): enable **Autostart**, set **Battery saver → No restrictions**, and under **Other permissions** enable **Display pop-up window** + **Display pop-up windows while running in the background**. Then add the **Termux:Widget** widget to your home screen.
+9. *(Optional — Native Graphical Widget APK)* **CraftBot Dual Deck (`4×2` Android Widget, No WebView)**:
+   - Built automatically via GitHub Actions ([`build-widget-apk.yml`](./.github/workflows/build-widget-apk.yml)) — download the **`craftbot-dual-deck-widget-apk`** artifact from the **Actions** tab and install it on Android 10+ (Redmi Note 8).
+   - **Color legend:** Green = Online, Red = Action needed (Low HP/Food/Error), Yellow = Loading/Joining, Grey = Offline.
+   - **Battery design:** `updatePeriodMillis="0"` (**0% idle polling**). Tapping the widget refreshes instantly and opens a **15-second `LIVE` window**, then freezes at **`PAUSED · Tap`**.
+   - `STOP` hits loopback-only `POST /api/widget/stop` (triggers Discord **Bye Bye + Total Uptime**). `START` restarts saved slots directly when the daemon is up, or wakes Termux via `RUN_COMMAND` (requires `allow-external-apps=true` in `~/.termux/termux.properties`).
 
 > **Old/Weak Battery Safety:** Keep the phone ventilated (case off), brightness at minimum, Airplane Mode + Wi-Fi only, and check occasionally for heat or swelling.
 
@@ -194,6 +199,9 @@ Copy [`.env.example`](./.env.example) to `.env` and adjust as needed:
 
 ## REST API & Socket Overview
 - `GET /health` — Health check (also verifies/revives active bot slots).
+- `GET /api/widget/status` — Slim color-coded Dual-Bot status snapshot (`online` / `action` / `loading` / `offline`).
+- `POST /api/widget/stop` — Loopback-only clean stop (sends Discord **Bye Bye + Total Uptime**).
+- `POST /api/widget/start` — Loopback-only restart of a slot's saved config.
 - `GET /api/versions` — Installed `mineflayer` / `minecraft-data` version metadata & supported Java releases.
 - `GET /api/test-connect?host=<host>&port=<port>` — Quick 6s TCP connectivity probe (SSRF-validated).
 

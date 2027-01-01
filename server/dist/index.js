@@ -130,6 +130,37 @@ app.get('/health', (req, res) => {
         slots: check.slots,
     });
 });
+// Read-only status endpoint for the lightweight Android home-screen widget
+app.get('/api/widget/status', (req, res) => {
+    res.json(botManager.getWidgetStatus());
+});
+const isLoopbackRequest = (req) => {
+    const addr = req.socket.remoteAddress || '';
+    return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+};
+// Loopback-only widget action: stop slot (or all) cleanly so Discord receives Bye Bye + Total Uptime
+app.post('/api/widget/stop', async (req, res) => {
+    if (!isLoopbackRequest(req)) {
+        return res.status(403).json({ error: 'Widget control is restricted to localhost (127.0.0.1).' });
+    }
+    const slot = req.body?.slotId;
+    if (slot === 'bot_1' || slot === 'bot_2') {
+        await botManager.stopBotAsync(slot, 'Stopped from Android home-screen widget.');
+    }
+    else {
+        await botManager.stopAll('Stopped from Android home-screen widget.');
+    }
+    return res.json({ success: true, ...botManager.getWidgetStatus() });
+});
+// Loopback-only widget action: restart a saved slot directly when daemon is already running
+app.post('/api/widget/start', (req, res) => {
+    if (!isLoopbackRequest(req)) {
+        return res.status(403).json({ error: 'Widget control is restricted to localhost (127.0.0.1).' });
+    }
+    const slotId = req.body?.slotId === 'bot_2' ? 'bot_2' : 'bot_1';
+    const result = botManager.startSavedSlot(slotId);
+    return res.status(result.success ? 200 : 400).json({ ...result, ...botManager.getWidgetStatus() });
+});
 // Supported Minecraft Java versions reported dynamically from installed mineflayer / minecraft-data
 app.get('/api/versions', (req, res) => {
     res.json((0, versionUtils_1.getSupportedVersionsInfo)());

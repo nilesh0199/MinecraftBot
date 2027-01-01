@@ -203,6 +203,94 @@ export class BotManager {
     }
   }
 
+  public async stopBotAsync(slotOrUserId: string, reasonLabel?: string): Promise<void> {
+    if (slotOrUserId === 'bot_1' || slotOrUserId === 'bot_2') {
+      this.slotStorage.setSlotActive(slotOrUserId as SlotId, false);
+    }
+
+    const existing = this.bots.get(slotOrUserId);
+    if (existing) {
+      existing.isExplicitlyStopped = true;
+      const p = existing.stop(reasonLabel);
+      this.bots.delete(slotOrUserId);
+      await Promise.race([p, new Promise<void>((resolve) => setTimeout(resolve, 3000))]);
+    }
+  }
+
+  public getWidgetStatus(): { bot_1: any; bot_2: any; timestamp: number } {
+    const summarize = (slotId: SlotId) => {
+      const bot = this.bots.get(slotId);
+      if (!bot) {
+        const stored = this.slotStorage.getSlot(slotId);
+        return {
+          slotId,
+          visualState: 'offline',
+          status: 'offline',
+          username: stored.config?.username || (slotId === 'bot_1' ? 'Slot 1' : 'Slot 2'),
+          health: 0,
+          food: 0,
+          uptimeSeconds: 0,
+          reason: stored.config ? 'Tap START' : 'Open UI',
+          hasSavedConfig: Boolean(stored.config),
+        };
+      }
+
+      const st = bot.getState();
+      const hp = typeof st.health === 'number' ? Math.round(st.health) : 0;
+      const food = typeof st.food === 'number' ? Math.round(st.food) : 0;
+      let visualState: 'online' | 'action' | 'loading' | 'offline' = 'offline';
+      let reason = '';
+
+      if (st.status === 'error') {
+        visualState = 'action';
+        reason = String(st.error || 'Error');
+      } else if (st.status === 'connecting') {
+        visualState = 'loading';
+        reason = st.retryInfo?.isNightSkip ? 'Night Skip' : 'Joining…';
+      } else if (st.status === 'online') {
+        if (hp > 0 && hp <= 6) {
+          visualState = 'action';
+          reason = `Low HP (${hp})`;
+        } else if (food <= 6) {
+          visualState = 'action';
+          reason = `Low Food (${food})`;
+        } else {
+          visualState = 'online';
+          reason = `${st.ping ?? 0}ms`;
+        }
+      } else {
+        visualState = 'offline';
+        reason = st.error ? 'Stopped' : 'Tap START';
+      }
+
+      return {
+        slotId,
+        visualState,
+        status: st.status,
+        username: st.username || (slotId === 'bot_1' ? 'Slot 1' : 'Slot 2'),
+        health: hp,
+        food,
+        uptimeSeconds: st.uptimeSeconds || 0,
+        reason,
+        hasSavedConfig: true,
+      };
+    };
+
+    return {
+      bot_1: summarize('bot_1'),
+      bot_2: summarize('bot_2'),
+      timestamp: Date.now(),
+    };
+  }
+
+  public startSavedSlot(slotId: SlotId): { success: boolean; error?: string } {
+    const stored = this.slotStorage.getSlot(slotId);
+    if (!stored?.config) {
+      return { success: false, error: 'No saved config — open UI to set server IP.' };
+    }
+    return this.startBot(slotId, stored.config);
+  }
+
   public async stopAll(reasonLabel?: string): Promise<void> {
     console.log(`[BotManager] Gracefully shutting down ${this.bots.size} active bots...`);
     const tasks: Promise<void>[] = [];
