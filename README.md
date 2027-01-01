@@ -93,15 +93,17 @@ npm --prefix server run build
 ### Option 1: 24/7 on Android / Termux (Low RAM, Screen Off)
 Both `server/dist/` and `client/dist/` are committed prebuilt, so Termux ARM64 never needs to compile TypeScript or Vite (and does not need PM2):
 
-1. Install **Termux** from **F-Droid** (avoid the outdated Play Store build).
-2. On MIUI / Redmi Note 8 (or similar Android ROMs):
+1. Install **Termux** (`0.118.x` works great on **Android 10** — no Android 12+ Phantom Process Killer!). Use **F-Droid** or **GitHub Releases**, **never** the outdated Play Store build.
+   * **Important (Same-Source Rule):** If you add **Termux:Widget**, download it from the **exact same source** as Termux (both from F-Droid, or both from GitHub Releases) so their signatures match.
+2. In Android Settings (on MIUI / Redmi Note 8, Android 10):
    - **Settings → Apps → Manage apps → Termux → Battery saver → No restrictions**
    - **Settings → Apps → Manage apps → Termux → Autostart → ON**
    - Lock Termux in the **Recents** app switcher.
-3. Install Node.js LTS and Git in Termux:
+3. Install Node.js (**must be v22+**, required by `mineflayer@4.39.1`) and Git in Termux:
    ```bash
    pkg update -y && pkg upgrade -y
    pkg install -y nodejs-lts git
+   node -v   # confirm v22 or newer (if older, run: pkg install -y nodejs)
    ```
 4. Clone and install **only** lightweight server runtime dependencies (auto-prunes ~390 MB of unused Bedrock data):
    ```bash
@@ -123,14 +125,18 @@ Both `server/dist/` and `client/dist/` are committed prebuilt, so Termux ARM64 n
    bash scripts/phone.sh restart  # Restart daemon
    bash scripts/phone.sh stop     # Stop bot, send Discord Bye Bye & release wake lock
    ```
-8. *(Optional — 0 MB RAM)* **Home-Screen Start / Stop Buttons (`Termux:Widget`)**:
-   Install **Termux:Widget** from **F-Droid**, then install the included shortcuts:
+8. *(Optional — 0 MB RAM)* **Home-Screen Start / Stop Buttons (`Termux:Widget` — Android 10 / Termux 0.118.x)**:
+   Install **Termux:Widget** from the **same source** as Termux (both F-Droid or both GitHub), then set up shortcuts:
    ```bash
-   mkdir -p ~/.shortcuts
-   cp ~/MinecraftBot/scripts/shortcuts/*.sh ~/.shortcuts/
-   chmod +x ~/.shortcuts/*.sh
+   mkdir -p ~/.shortcuts ~/.shortcuts/tasks
+   cp ~/MinecraftBot/scripts/shortcuts/CraftBot-Start.sh ~/.shortcuts/tasks/
+   cp ~/MinecraftBot/scripts/shortcuts/CraftBot-Stop.sh ~/.shortcuts/tasks/
+   cp ~/MinecraftBot/scripts/shortcuts/CraftBot-Status.sh ~/.shortcuts/
+   chmod 700 ~/.shortcuts ~/.shortcuts/tasks
+   chmod 700 ~/.shortcuts/CraftBot-Status.sh ~/.shortcuts/tasks/*.sh
    ```
-   Add the **Termux:Widget** widget to your home screen to tap **CraftBot-Start**, **CraftBot-Stop** *(sends Bye Bye + Total Uptime to Discord)*, or **CraftBot-Status** anytime without opening Chrome or typing commands.
+   *(All shortcut scripts already use the absolute `#!/data/data/com.termux/files/usr/bin/bash` shebang required by Termux:Widget on Android 10. Placing `Start`/`Stop` inside `tasks/` runs them silently in the background without opening a terminal window!)*
+   In **App info → Termux:Widget** (MIUI / Android 10): enable **Autostart**, set **Battery saver → No restrictions**, and under **Other permissions** enable **Display pop-up window** + **Display pop-up windows while running in the background**. Then add the **Termux:Widget** widget to your home screen.
 
 > **Old/Weak Battery Safety:** Keep the phone ventilated (case off), brightness at minimum, Airplane Mode + Wi-Fi only, and check occasionally for heat or swelling.
 

@@ -84,6 +84,13 @@ cmd_start() {
     exit 1
   fi
 
+  local node_major
+  node_major="$(node -p "parseInt(process.versions.node.split('.')[0], 10)" 2>/dev/null || echo 0)"
+  if [ "$node_major" -lt 22 ] 2>/dev/null; then
+    echo "Warning: Node.js $(node -v) detected, but mineflayer 4.39+ requires Node >= 22."
+    echo "Run: pkg update -y && pkg upgrade -y && pkg install -y nodejs"
+  fi
+
   if [ ! -d "$APP_DIR/server/node_modules" ]; then
     echo "Error: server/node_modules is missing."
     echo "Run: npm --prefix server install --omit=dev"
