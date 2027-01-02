@@ -164,8 +164,8 @@ Both `server/dist/` and `client/dist/` are committed prebuilt, so Termux ARM64 n
     bash scripts/phone.sh restart
     ```
     With `DISCORD_WEBHOOK_URL` set in `.env`, CraftBot checks battery every 3 minutes and sends:
-    - **`<= 10%` while unplugged:** urgent `@everyone` reminder to plug in (repeats every 30m until plugged in)
-    - **`>= 85%` while charging:** gentle unplug reminder (repeats every 60m; protects old batteries from sitting at 100%)
+    - **`<= 10%` while unplugged:** urgent `@everyone` reminder to plug in (repeats every 10m until plugged in)
+    - **`>= 85%` while charging:** gentle unplug reminder (repeats every 30m; protects old batteries from sitting at 100%)
     - **`>= 42°C`:** urgent `@everyone` overheating warning (repeats every 20m)
     *(Customize thresholds in `.env` — auto-skipped cleanly on PC/Docker/cloud.)*
 11. *(Optional — Auto-Start After Phone Reboot)* **`Termux:Boot`**:

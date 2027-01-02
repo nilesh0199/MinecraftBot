@@ -3,8 +3,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.BatteryMonitor = void 0;
 const child_process_1 = require("child_process");
 const DiscordNotifier_1 = require("./DiscordNotifier");
-const LOW_COOLDOWN_MS = 30 * 60 * 1000;
-const HIGH_COOLDOWN_MS = 60 * 60 * 1000;
+const LOW_COOLDOWN_MS = 10 * 60 * 1000;
+const HIGH_COOLDOWN_MS = 30 * 60 * 1000;
 const HOT_COOLDOWN_MS = 20 * 60 * 1000;
 function parseBoundedInt(raw, fallback, min, max, allowZero = false) {
     if (raw === undefined || raw.trim() === '')
@@ -134,7 +134,7 @@ class BatteryMonitor {
             { name: 'Power', value: plugged ? 'Charging / Plugged' : 'On Battery', inline: true },
             { name: 'Temperature', value: tempStr, inline: true },
         ];
-        // 1. Low battery reminder (urgent @everyone only when discharging/unplugged; repeats every 30m until plugged in)
+        // 1. Low battery reminder (urgent @everyone only when discharging/unplugged; repeats every 10m until plugged in)
         if (!plugged && reading.percentage <= cfg.lowPercent) {
             if (this.discord.isConfigured()) {
                 const res = await this.discord.send({
@@ -155,7 +155,7 @@ class BatteryMonitor {
         else if (plugged || reading.percentage >= cfg.lowPercent + 5) {
             this.discord.resetCooldown('device:battery_low');
         }
-        // 2. High charge unplug reminder (protects old batteries from sitting at 100%; repeats every 60m while plugged in)
+        // 2. High charge unplug reminder (protects old batteries from sitting at 100%; repeats every 30m while plugged in)
         if (cfg.highPercent > 0 && plugged && reading.percentage >= cfg.highPercent) {
             if (this.discord.isConfigured()) {
                 const res = await this.discord.send({

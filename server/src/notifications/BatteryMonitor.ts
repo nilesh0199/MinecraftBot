@@ -17,8 +17,8 @@ export interface BatteryMonitorConfig {
   intervalMs: number; // default 3 minutes
 }
 
-const LOW_COOLDOWN_MS = 30 * 60 * 1000;
-const HIGH_COOLDOWN_MS = 60 * 60 * 1000;
+const LOW_COOLDOWN_MS = 10 * 60 * 1000;
+const HIGH_COOLDOWN_MS = 30 * 60 * 1000;
 const HOT_COOLDOWN_MS = 20 * 60 * 1000;
 
 function parseBoundedInt(raw: string | undefined, fallback: number, min: number, max: number, allowZero = false): number {
@@ -174,7 +174,7 @@ export class BatteryMonitor {
       { name: 'Temperature', value: tempStr, inline: true },
     ];
 
-    // 1. Low battery reminder (urgent @everyone only when discharging/unplugged; repeats every 30m until plugged in)
+    // 1. Low battery reminder (urgent @everyone only when discharging/unplugged; repeats every 10m until plugged in)
     if (!plugged && reading.percentage <= cfg.lowPercent) {
       if (this.discord.isConfigured()) {
         const res = await this.discord.send({
@@ -194,7 +194,7 @@ export class BatteryMonitor {
       this.discord.resetCooldown('device:battery_low');
     }
 
-    // 2. High charge unplug reminder (protects old batteries from sitting at 100%; repeats every 60m while plugged in)
+    // 2. High charge unplug reminder (protects old batteries from sitting at 100%; repeats every 30m while plugged in)
     if (cfg.highPercent > 0 && plugged && reading.percentage >= cfg.highPercent) {
       if (this.discord.isConfigured()) {
         const res = await this.discord.send({
