@@ -14,6 +14,7 @@ const dotenv_1 = __importDefault(require("dotenv"));
 const BotManager_1 = require("./bot/BotManager");
 const versionUtils_1 = require("./bot/versionUtils");
 const DiscordNotifier_1 = require("./notifications/DiscordNotifier");
+const BatteryMonitor_1 = require("./notifications/BatteryMonitor");
 const validator_1 = require("./security/validator");
 dotenv_1.default.config({ path: path_1.default.resolve(__dirname, '../../.env') });
 dotenv_1.default.config();
@@ -122,12 +123,14 @@ const botManager = new BotManager_1.BotManager(io);
 // Keep-Alive Health Endpoint for UptimeRobot (also revives any active bots if offline!)
 app.get('/health', (req, res) => {
     const check = botManager.checkAndReviveSlots();
+    const battery = BatteryMonitor_1.BatteryMonitor.getInstance().getLastReading();
     res.json({
         status: 'online',
         service: 'craftbot-daemon',
         uptime: Math.floor(process.uptime()),
         timestamp: Date.now(),
         slots: check.slots,
+        ...(battery ? { battery } : {}),
     });
 });
 // Read-only status endpoint for the lightweight Android home-screen widget
@@ -583,6 +586,7 @@ server.listen(PORT, '0.0.0.0', () => {
     else if (process.env.DISCORD_WEBHOOK_URL) {
         console.warn(` Discord Webhook: Disabled (invalid DISCORD_WEBHOOK_URL format)`);
     }
+    BatteryMonitor_1.BatteryMonitor.getInstance().start(isTermuxOrAndroid);
     console.log(` (Safe to close browser UI — bots keep running)`);
     console.log(`===============================================`);
     // Automated 3-Minute Self-Ping: Keeps Render Free Tier awake and prevents CPU throttling

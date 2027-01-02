@@ -40,4 +40,4 @@ jobs:
           npm --prefix client run build
 
       - name: Check shell script syntax
-        run: bash -n scripts/phone.sh
+        run: bash -n scripts/phone.sh scripts/boot/start-craftbot.sh scripts/shortcuts/*.sh

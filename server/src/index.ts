@@ -9,6 +9,7 @@ import dotenv from 'dotenv';
 import { BotManager } from './bot/BotManager';
 import { getSupportedVersionsInfo } from './bot/versionUtils';
 import { DiscordNotifier } from './notifications/DiscordNotifier';
+import { BatteryMonitor } from './notifications/BatteryMonitor';
 import { RateLimiter, SecurityValidator } from './security/validator';
 import { SlotId } from './storage/slotStorage';
 
@@ -140,12 +141,14 @@ const botManager = new BotManager(io);
 // Keep-Alive Health Endpoint for UptimeRobot (also revives any active bots if offline!)
 app.get('/health', (req, res) => {
   const check = botManager.checkAndReviveSlots();
+  const battery = BatteryMonitor.getInstance().getLastReading();
   res.json({
     status: 'online',
     service: 'craftbot-daemon',
     uptime: Math.floor(process.uptime()),
     timestamp: Date.now(),
     slots: check.slots,
+    ...(battery ? { battery } : {}),
   });
 });
 
@@ -649,6 +652,7 @@ server.listen(PORT, '0.0.0.0', () => {
   } else if (process.env.DISCORD_WEBHOOK_URL) {
     console.warn(` Discord Webhook: Disabled (invalid DISCORD_WEBHOOK_URL format)`);
   }
+  BatteryMonitor.getInstance().start(isTermuxOrAndroid);
   console.log(` (Safe to close browser UI — bots keep running)`);
   console.log(`===============================================`);
 

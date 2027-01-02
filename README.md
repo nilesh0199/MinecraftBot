@@ -33,10 +33,15 @@ A self-hosted, headless Minecraft Java AFK bot platform with a mobile-first, Min
   - **Move / Swap** click-to-place slot picker, hotbar quick-move (`1`–`9`), exact-slot **Drop 1 / Half / All**, **Equip** (`hand`, `off-hand`, armor slots), **Eat**, **Use**, and **Share in Chat**, with inline toast feedback.
 - **Smart Door & Gate Navigation**: While following a player (`!follow`), automatically opens wooden doors, trapdoors, and fence gates and closes them behind itself.
 - **Groq AI Chat Companion (Optional)**: Fast Llama-powered responses in English, Hindi, and Hinglish when players use `!chat <message>` or mention `@<botname>` (requires `GROQ_API_KEY`).
-- **Discord Webhook Alerts (Optional, Zero Extra RAM)**: One-way color-coded embeds with separate **Health** and **Hunger** fields for online, kicked/reconnecting (throttled), 10-min offline give-up, fatal version/online-mode/ban errors, low HP/food, death (with coords), `!transfer`, manual **Bye Bye** disconnect (with **Total Uptime** across 3h cleanups, including `phone.sh stop`), and throttled `@botname` mentions. Routine 3h RAM cleanups stay silent on Discord unless reconnecting is interrupted. Pings `@everyone` automatically on **urgent** alerts only (death, low HP, fatal errors, ban, offline timeout) — never on player chat mentions. Configure via `.env`.
+- **Discord Webhook Alerts (Optional, Zero Extra RAM)**: One-way color-coded embeds with separate **Health** and **Hunger** fields for online, kicked/reconnecting (throttled), 10-min offline give-up, fatal version/online-mode/ban errors, low HP/food, death (with coords), `!transfer`, manual **Bye Bye** disconnect (with **Total Uptime** across 3h cleanups, including `phone.sh stop` and widget `STOP`), and throttled `@botname` mentions. Routine 3h RAM cleanups stay silent on Discord unless reconnecting is interrupted. Pings `@everyone` automatically on **urgent** alerts only (death, low HP, fatal errors, ban, offline timeout, low battery, overheat) — never on player chat mentions. Configure via `.env`.
+- **Phone Battery & Overheating Discord Alerts (Optional, Termux)**: Reads `termux-battery-status` (from `termux-api` + the **Termux:API** app) every 3 minutes with ~0 MB extra RAM (auto-skips on PC/Docker/cloud). Pings `@everyone` if battery drops to **`<= 10%`** while unplugged or reaches **`>= 42°C`**, and sends a gentle non-urgent **unplug reminder** at **`>= 85%`** while charging so old batteries don't sit at 100% nonstop. All thresholds are configurable via `.env`.
 - **Background UI Notification (Optional)**: Enable **Background Alert** in the mobile menu (or bell icon on desktop) to show a silent browser notification *only* while the dashboard tab is minimized in the background, so you can tap back in and disconnect cleanly (works on `http://127.0.0.1:3001` or HTTPS via Service Worker).
+- **Native Android Home-Screen Widget (`4×2`, No WebView)**: Pure Kotlin + XML `RemoteViews` APK (~2.0 MB, **0% idle polling**). Tap to open a 15-second `LIVE` window, view color-coded slots (Green / Red / Yellow / Grey), and trigger 1-tap `STOP` or cold `START` (wakes Termux automatically via `RUN_COMMAND`).
+- **Auto-Start & Recovery on Termux**: Lightweight `scripts/phone.sh` supervisor (~1 MB overhead, no PM2) restarts Node 5 seconds after any crash and auto-resumes active bots from `bot-slots.json`. Optional **`Termux:Boot`** script (`scripts/boot/start-craftbot.sh`) restarts CraftBot automatically after a phone reboot, and optional **`Termux:Widget`** shortcuts live in `scripts/shortcuts/`.
 - **Bed Sleeping & Night-Skip**: `!sleep` walks to the nearest bed (24-block radius); `!nightskip` leaves for 60 seconds so players can sleep through the night, then rejoins automatically.
 - **Browser-Only Bot Rename**: Click **✏️ Change** beside the bot username in the dashboard HUD to switch identities and auto-rejoin in 10 seconds. (In-game `!rename` / `!name` commands are intentionally disabled.)
+- **Live Controller IGN Sync**: Edit the authorized in-game controller IGN from the mobile sidebar or desktop header to update both slots, HUD, live bots, Discord embeds, and `bot-slots.json` immediately (also persists in-game `!transfer`).
+- **In-Game Sound FX & Live Chat**: Optional Minecraft-style sound cues, slash command shortcuts, chat history navigation, and unread chat badges on mobile tabs.
 
 ---
 
@@ -151,7 +156,28 @@ Both `server/dist/` and `client/dist/` are committed prebuilt, so Termux ARM64 n
      ```
      Open the **CraftBot Widget** app → tap **`1. Allow Termux RUN_COMMAND`** (if MIUI hides the dialog, run `adb shell pm grant com.craftbot.widget com.termux.permission.RUN_COMMAND` once from a PC). Enable **Autostart** and **Battery saver → No restrictions** for both `Termux` and `CraftBot Widget`, then add **CraftBot Dual Deck** from your home screen widgets menu.
 
-> **Old/Weak Battery Safety:** Keep the phone ventilated (case off), brightness at minimum, Airplane Mode + Wi-Fi only, and check occasionally for heat or swelling.
+10. *(Optional — Phone Battery & Overheat Discord Alerts)* **`Termux:API` Battery Monitor**:
+    Install the **Termux:API** companion app from the **same source** as Termux (both F-Droid or both GitHub Releases), set **Battery saver → No restrictions** for it, then install the CLI helper:
+    ```bash
+    pkg install -y termux-api
+    termux-battery-status   # confirm it prints battery JSON
+    bash scripts/phone.sh restart
+    ```
+    With `DISCORD_WEBHOOK_URL` set in `.env`, CraftBot checks battery every 3 minutes and sends:
+    - **`<= 10%` while unplugged:** urgent `@everyone` reminder to plug in (repeats every 30m until plugged in)
+    - **`>= 85%` while charging:** gentle unplug reminder (repeats every 60m; protects old batteries from sitting at 100%)
+    - **`>= 42°C`:** urgent `@everyone` overheating warning (repeats every 20m)
+    *(Customize thresholds in `.env` — auto-skipped cleanly on PC/Docker/cloud.)*
+11. *(Optional — Auto-Start After Phone Reboot)* **`Termux:Boot`**:
+    Install **Termux:Boot** from the **same source** as Termux, open it **once**, set **Autostart: ON** & **Battery saver: No restrictions**, then copy the boot script:
+    ```bash
+    mkdir -p ~/.termux/boot
+    cp ~/MinecraftBot/scripts/boot/start-craftbot.sh ~/.termux/boot/
+    chmod 700 ~/.termux/boot/start-craftbot.sh
+    ```
+    After any reboot, Termux acquires a wake lock, waits 12s for Wi-Fi, and runs `scripts/phone.sh start` automatically.
+
+> **Old/Weak Battery Safety:** With screen off on Airplane Mode + Wi-Fi only, an old phone typically lasts **5–7 hours** per charge — so charging occasionally is safer than leaving it pinned at 100% nonstop. Keep the phone ventilated (case off), brightness at minimum, and check occasionally for heat or swelling.
 
 ---
 
@@ -200,13 +226,18 @@ Copy [`.env.example`](./.env.example) to `.env` and adjust as needed:
 | `WATCHDOG_MAX_RSS_MB` | `420` (Termux), `550` (other) | Memory watchdog RSS limit (MB) |
 | `WATCHDOG_MAX_HEAP_MB` | `320` (Termux), `450` (other) | Memory watchdog heap limit (MB) |
 | `PROACTIVE_RECONNECT_HOURS` | `3` | Scheduled RAM-cleanup reconnect interval in hours (`0` to disable) |
-| `DISCORD_WEBHOOK_URL` | *(empty)* | Optional Discord webhook URL for one-way status/error/death alerts (keep secret in `.env`; pings `@everyone` on urgent alerts) |
+| `DISCORD_WEBHOOK_URL` | *(empty)* | Optional Discord webhook URL for one-way status/error/death/battery alerts (keep secret in `.env`; pings `@everyone` on urgent alerts) |
 | `DISCORD_RELAY_MENTIONS` | `true` | Set `false` to disable forwarding in-game `@botname` mentions to Discord |
+| `BATTERY_ALERT_ENABLED` | `true` | Optional Termux battery monitor (auto-skipped on PC/Docker/cloud; set `false` to disable) |
+| `BATTERY_LOW_PERCENT` | `10` | Urgent `@everyone` Discord reminder when unplugged & `<=` this % (range `5`–`50`) |
+| `BATTERY_HIGH_PERCENT` | `85` | Non-urgent unplug reminder when plugged in & `>=` this % (`0` disables, range `50`–`100`) |
+| `BATTERY_MAX_TEMP_C` | `42` | Urgent `@everyone` overheating warning at `>=` this °C (`0` disables, range `30`–`65`) |
+| `BATTERY_CHECK_INTERVAL_MIN` | `3` | Battery polling interval in minutes (range `1`–`30`) |
 
 ---
 
 ## REST API & Socket Overview
-- `GET /health` — Health check (also verifies/revives active bot slots).
+- `GET /health` — Health check (also verifies/revives active bot slots; includes `battery` snapshot when running on Termux with `termux-api`).
 - `GET /api/widget/status` — Slim color-coded Dual-Bot status snapshot (`online` / `action` / `loading` / `offline`).
 - `POST /api/widget/stop` — Loopback-only clean stop (sends Discord **Bye Bye + Total Uptime**).
 - `POST /api/widget/start` — Loopback-only restart of a slot's saved config.

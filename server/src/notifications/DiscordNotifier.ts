@@ -10,6 +10,9 @@ export type DiscordAlertKind =
   | 'stopped'
   | 'owner_changed'
   | 'mention'
+  | 'battery_low'
+  | 'battery_high'
+  | 'battery_hot'
   | 'test';
 
 export interface DiscordAlertPayload {
@@ -41,6 +44,9 @@ const COLOR_MAP: Record<DiscordAlertKind, number> = {
   stopped: 0x64748b,
   owner_changed: 0xa855f7,
   mention: 0x06b6d4,
+  battery_low: 0xef4444,
+  battery_high: 0x3b82f6,
+  battery_hot: 0xb91c1c,
   test: 0x22c55e,
 };
 
@@ -56,6 +62,9 @@ const EMOJI_MAP: Record<DiscordAlertKind, string> = {
   stopped: '👋',
   owner_changed: '👑',
   mention: '💬',
+  battery_low: '🪫',
+  battery_high: '🔌',
+  battery_hot: '🌡️',
   test: '✅',
 };
 
@@ -128,16 +137,24 @@ export class DiscordNotifier {
       this.cooldowns.set(payload.cooldownKey, now);
     }
 
-    const slotLabel = payload.slotId === 'bot_2' ? 'Slot 2' : payload.slotId === 'bot_1' ? 'Slot 1' : 'CraftBot';
+    const slotLabel =
+      payload.slotId === 'bot_2'
+        ? 'Slot 2'
+        : payload.slotId === 'bot_1'
+        ? 'Slot 1'
+        : payload.slotId === 'device'
+        ? 'Phone'
+        : 'CraftBot';
     const botName = (payload.botUsername || 'Unknown').trim();
     const username = truncate(`${slotLabel} · ${botName}`, 80);
     const emoji = EMOJI_MAP[payload.kind] || 'ℹ️';
     const fullTitle = truncate(`${emoji} ${botName} — ${payload.title}`, 256);
 
     // Always include core context fields inside every embed so nothing is lost when Discord groups messages or on push banners
-    const coreFields: Array<{ name: string; value: string; inline: boolean }> = [
-      { name: 'Bot', value: `\`${botName}\` (${slotLabel})`, inline: true },
-    ];
+    const coreFields: Array<{ name: string; value: string; inline: boolean }> =
+      payload.slotId === 'device'
+        ? [{ name: 'Device', value: `\`${botName}\``, inline: true }]
+        : [{ name: 'Bot', value: `\`${botName}\` (${slotLabel})`, inline: true }];
     if (payload.serverLabel) {
       coreFields.push({ name: 'Server', value: `\`${payload.serverLabel}\``, inline: true });
     }
